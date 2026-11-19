@@ -6,17 +6,18 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
-/** 手動圖的尺寸與 storyboard 的 L3 單格一致，縮圖牆才不會一格大一格小。 */
-const val MANUAL_WIDTH = 320
-const val MANUAL_HEIGHT = 180
+/** 手動圖的長邊，跟 storyboard 的 L3 單格（320×180）一樣大。 */
+const val MANUAL_LONG_SIDE = 320
 
 /**
- * 把截到的畫面縮成 320×180 的 WebP（規格第四節 `shot_image`：約 6 KB）。
+ * 把截到的畫面照原比例縮到長邊 320 的 WebP（規格第四節 `shot_image`：約 6 KB）：
+ * 橫式 320×180、直式 180×320。不能硬縮成 320×180 —— 直式的畫面會被壓扁。
  *
  * @return 編碼失敗回 null —— 呼叫端當成一種失敗型態處理，不要拋例外
  */
 fun encodeManualWebp(source: Bitmap): ByteArray? {
-    val scaled = Bitmap.createScaledBitmap(source, MANUAL_WIDTH, MANUAL_HEIGHT, true)
+    val (w, h) = manualSize(source.width, source.height)
+    val scaled = Bitmap.createScaledBitmap(source, w, h, true)
     val out = ByteArrayOutputStream()
     @Suppress("DEPRECATION")
     val format =
@@ -26,6 +27,14 @@ fun encodeManualWebp(source: Bitmap): ByteArray? {
     if (scaled !== source) scaled.recycle()
     return if (ok) out.toByteArray() else null
 }
+
+/** 長邊縮到 [MANUAL_LONG_SIDE]、短邊照比例（至少 1）。 */
+internal fun manualSize(width: Int, height: Int): Pair<Int, Int> =
+    if (width >= height) {
+        MANUAL_LONG_SIDE to (height * MANUAL_LONG_SIDE / width).coerceAtLeast(1)
+    } else {
+        (width * MANUAL_LONG_SIDE / height).coerceAtLeast(1) to MANUAL_LONG_SIDE
+    }
 
 /**
  * 草稿期間的手動圖存放處：`drafts/{videoId}/manual/{uuid}.webp`（規格第四節）。

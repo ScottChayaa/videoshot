@@ -10,7 +10,7 @@ package com.xenyaa.videoshot.capture
 sealed interface CaptureResult {
 
     /**
-     * @param webp 已經縮成 320×180 的 WebP
+     * @param webp 已經照比例縮到長邊 320 的 WebP
      * @param atSec 截下那一瞬間的播放秒數 —— **和圖是同一個瞬間取的**，所以不開放微調
      */
     data class Success(val webp: ByteArray, val atSec: Double) : CaptureResult {

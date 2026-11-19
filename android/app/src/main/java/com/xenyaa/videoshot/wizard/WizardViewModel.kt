@@ -717,7 +717,7 @@ class WizardViewModel(
     }
 
     /**
-     * 從 Photo Picker 的 uri 解圖、縮成 320×180 WebP，再交給 [addFromGallery]。
+     * 從 Photo Picker 的 uri 解圖、照比例縮到長邊 320 的 WebP，再交給 [addFromGallery]。
      *
      * **只有這一段碰得到 Android 的影像 API**；秒數與插入牆上的規則留在 [addFromGallery]，
      * 那一段才測得動（`Bitmap` 在純 JVM 測試裡是 not mocked）。

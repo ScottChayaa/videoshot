@@ -27,7 +27,7 @@ class ManualImagesTest {
     private fun bitmap(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
 
     @Test
-    fun 編碼後一定是320x180() {
+    fun 橫式的圖縮成320x180() {
         val webp = encodeManualWebp(bitmap(1920, 1080))
         assertNotNull(webp)
         val decoded = BitmapFactory.decodeByteArray(webp, 0, webp!!.size)
@@ -36,12 +36,19 @@ class ManualImagesTest {
     }
 
     @Test
-    fun 直式的圖也縮成320x180() {
-        // 直式影片同樣要能存 —— 這裡只保證尺寸固定，不做 letterbox
+    fun 直式的圖照比例縮成180x320_不壓扁() {
         val webp = encodeManualWebp(bitmap(1080, 1920))
         val decoded = BitmapFactory.decodeByteArray(webp, 0, webp!!.size)
-        assertEquals(320, decoded.width)
-        assertEquals(180, decoded.height)
+        assertEquals(180, decoded.width)
+        assertEquals(320, decoded.height)
+    }
+
+    @Test
+    fun 其他比例也是長邊320_短邊照比例() {
+        assertEquals(320 to 240, manualSize(4000, 3000))
+        assertEquals(180 to 320, manualSize(360, 640))
+        assertEquals(320 to 320, manualSize(500, 500))
+        assertEquals(320 to 1, manualSize(10_000, 1))
     }
 
     @Test
