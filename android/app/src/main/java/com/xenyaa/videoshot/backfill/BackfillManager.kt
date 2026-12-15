@@ -10,6 +10,7 @@ import com.xenyaa.videoshot.data.ShotDeleter
 import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
 import com.xenyaa.videoshot.data.repo.CacheRepo
 import com.xenyaa.videoshot.data.repo.LibraryRepo
+import com.xenyaa.videoshot.data.repo.model.ShotRow
 import com.xenyaa.videoshot.thumbs.HarvestResult
 import com.xenyaa.videoshot.thumbs.RelocatedFrame
 import com.xenyaa.videoshot.thumbs.ThumbKey
@@ -75,16 +76,20 @@ class BackfillManager(
     private val batchLimit: Int = 500,
     /** 一支影片處理完（寫好、或判定抓不回來）就叫一次，讓畫面上還在等回填的格子重讀 */
     private val onVideoDone: () -> Unit = {},
+    /** 先補畫面上在等的，再從畫面的日期往舊的補（[pickNextVideo]） */
+    private val priority: BackfillPriority = BackfillPriority(),
 ) {
     /**
      * 規格第十一節步驟 1：掃 library.db 全部 storyboard shot,缺檔的補進 thumb_state。
      * 已追蹤的不動，只有標成 ok、檔案卻不見的改回 missing（thumb_state 由檔案在不在推導，規格第十一節）——
      * 不改的話畫面會一直等一張不會來的圖
      */
-    suspend fun scanForMissing(): Unit = withContext(io) {
+    suspend fun scanForMissing(): Unit = withContext(io) { scan(libraryRepo.storyboardShots()) }
+
+    private suspend fun scan(shots: List<ShotRow>) {
         val now = nowSec()
         val toInsert = mutableListOf<ThumbStateEntity>()
-        for (shot in libraryRepo.storyboardShots()) {
+        for (shot in shots) {
             val level = shot.sbLevel ?: continue
             val frameIndex = shot.frameIndex ?: continue
             if (thumbs.exists(ThumbKey(shot.videoId, level, frameIndex))) continue
@@ -101,7 +106,8 @@ class BackfillManager(
      * [FetchResult.PARSE_FAILED] 立刻停止，不繼續處理下一支影片（規格：「整批暫停」）。
      */
     suspend fun runBatch(): BackfillRunResult = withContext(io) {
-        scanForMissing()
+        val shots = libraryRepo.storyboardShots()
+        scan(shots)
         val due = cacheRepo.thumbsDueForRetry(nowSec(), batchLimit)
         if (due.isEmpty()) return@withContext BackfillRunResult.Idle
 
@@ -133,11 +139,15 @@ class BackfillManager(
         // 依 videoId 分組抓 watch page（每支影片只抓一次），同一支影片內再依 sbLevel 分組
         // 處理——同一支影片可能因為兩次取圖之間 YouTube 換過 storyboard spec，而留下不同
         // sbLevel 的 shot（見類別 KDoc）。
-        val byVideo = stillMissing.groupBy { it.videoId }
+        // 每一支補完才挑下一支：使用者捲到別的月份，下一支就跟著換
+        val byVideo = stillMissing.groupBy { it.videoId }.toMutableMap()
+        val dateOf = shots.groupBy { it.videoId }.mapValues { (_, list) -> list.maxOf { it.eventDate } }
         var first = true
-        for ((videoId, videoEntries) in byVideo) {
+        while (byVideo.isNotEmpty()) {
             if (!first) sleep(videoGapMs)
             first = false
+            val videoId = pickNextVideo(byVideo.keys, dateOf, priority.seen())
+            val videoEntries = byVideo.remove(videoId)!!
 
             val page = fetchWatchPage(videoId)
             when (page.result) {

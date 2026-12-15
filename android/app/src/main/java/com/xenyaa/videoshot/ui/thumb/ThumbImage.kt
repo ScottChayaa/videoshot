@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -34,8 +35,9 @@ import kotlinx.coroutines.flow.first
  * 一張縮圖。三種狀態：
  * - **載入中**：灰色骨架塊（[VsSkeletonBlock]），不畫圖示與秒數 —— 通常幾幀後就換成真圖，
  *   秒數文字閃一下體感不好（2026-10-22 scott）。不加亮光掃過：每格一個動畫圖層，捲動時反而拖慢每一幀。
- *   **縮圖還在等回填**（還原後）也畫骨架，回填每處理完一支影片（`loader.revision` 變了）就重讀一次，
- *   寫好了自動換成真圖（2026-12-15 scott：不要拿影片封面頂著）
+ * - **等回填**（還原後）：骨架中央一個淡灰小沙漏，跟幾幀就換掉的載入中分得出來（2026-12-15 scott，不要亮光：
+ *   每格一個動畫會卡）。回填每處理完一支影片（`loader.revision` 變了）就重讀一次，寫好了自動換成真圖；
+ *   格子在畫面上時告訴回填先補它（`loader.watchPending`）
  * - **有圖**：畫圖
  * - **拿不到圖**：**中性的預留圖並標影片秒數**（手冊 §一：不是破圖）
  *
@@ -67,11 +69,16 @@ fun ThumbImage(
             val result = loader.loadState(shot)
             value = when (result) {
                 is ThumbResult.Ready -> ThumbState.Ready(result.image)
-                ThumbResult.Pending -> ThumbState.Loading
+                ThumbResult.Pending -> ThumbState.Pending
                 ThumbResult.Missing -> ThumbState.Missing
             }
             result != ThumbResult.Pending
         }
+    }
+    val waiting = state == ThumbState.Pending
+    DisposableEffect(shot.id, loader, waiting) {
+        val release = if (waiting) loader.watchPending(shot) else null
+        onDispose { release?.invoke() }
     }
     val bitmap = (state as? ThumbState.Ready)?.image
     val described = if (contentDescription != null) {
@@ -91,6 +98,15 @@ fun ThumbImage(
     ) {
         when (val current = state) {
             ThumbState.Loading -> VsSkeletonBlock(Modifier.fillMaxSize().testTag(SKELETON_TAG), shape = RectangleShape)
+            ThumbState.Pending -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                VsSkeletonBlock(Modifier.fillMaxSize().testTag(SKELETON_TAG), shape = RectangleShape)
+                Icon(
+                    VsIcons.Hourglass,
+                    contentDescription = null,
+                    tint = AppTheme.colors.textFaint.copy(alpha = 0.45f),
+                    modifier = Modifier.size(16.dp).testTag(PENDING_ICON_TAG),
+                )
+            }
             is ThumbState.Ready -> Image(
                 bitmap = current.image,
                 // 說明已經掛在外層 Box，這裡給 null 才不會讓輔助技術唸兩次
@@ -120,12 +136,16 @@ fun ThumbImage(
 
 private sealed interface ThumbState {
     data object Loading : ThumbState
+    data object Pending : ThumbState
     data class Ready(val image: ImageBitmap) : ThumbState
     data object Missing : ThumbState
 }
 
 /** 載入中骨架塊的測試標籤。 */
 internal const val SKELETON_TAG = "thumb-skeleton"
+
+/** 等回填沙漏的測試標籤。 */
+internal const val PENDING_ICON_TAG = "thumb-pending-icon"
 
 /** 預留圖圖示的測試標籤。 */
 internal const val PLACEHOLDER_ICON_TAG = "thumb-placeholder-icon"

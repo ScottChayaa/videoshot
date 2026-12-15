@@ -25,6 +25,7 @@ import java.io.File
  *
  * @param maxEntries 記憶體 LRU 的容量。由 AppContainer 依 `ActivityManager.memoryClass` 估算
  * @param revision 回填每處理完一支影片就加一。還在等回填的格子（[ThumbResult.Pending]）看到它變了就重讀一次
+ * @param watchPending 等回填的格子出現在畫面上時呼叫，回傳的函式在格子離開或換成縮圖時呼叫：回填據此先補畫面上的
  */
 class ThumbLoader(
     private val thumbs: Thumbs,
@@ -33,6 +34,7 @@ class ThumbLoader(
     private val cover: suspend (String) -> ImageBitmap?,
     private val maxEntries: Int = 120,
     val revision: StateFlow<Long> = MutableStateFlow(0L),
+    val watchPending: (ShotRow) -> () -> Unit = { {} },
 ) {
 
     /** 管 [inFlight]。[cache] 另外用 `synchronized(cache)`：[peek] 是在主執行緒同步呼叫的，拿不了 [Mutex]。 */

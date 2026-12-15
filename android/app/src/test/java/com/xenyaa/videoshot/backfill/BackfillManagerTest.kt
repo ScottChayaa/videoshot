@@ -53,13 +53,15 @@ class BackfillManagerTest {
     private var capturedHarvestFrameIndexes: List<Int>? = null
 
     private var videosDone = 0
+    private val priority = BackfillPriority()
+    private val fetched = mutableListOf<String>()
 
     private fun manager(videoGapMs: Long = 0L) = BackfillManager(
         libraryRepo = library,
         cacheRepo = cache,
         shotDeleter = ShotDeleter(library, thumbs, cache, Dispatchers.IO),
         thumbs = thumbs,
-        fetchWatchPage = { videoId -> watchPageAnswer(videoId) },
+        fetchWatchPage = { videoId -> fetched += videoId; watchPageAnswer(videoId) },
         harvest = { _, _, _, frameIndexes ->
             capturedHarvestFrameIndexes = frameIndexes
             harvestAnswer
@@ -75,6 +77,7 @@ class BackfillManagerTest {
         sleep = { },
         videoGapMs = videoGapMs,
         onVideoDone = { videosDone++ },
+        priority = priority,
     )
 
     private fun okPage() =
@@ -118,6 +121,26 @@ class BackfillManagerTest {
 
         assertEquals("missing", cache.thumbState("v1", 3, 0)!!.state)
         assertEquals("ok", cache.thumbState("v1", 3, 1)!!.state)
+    }
+
+    /** scott 停在 8 月：畫面上的那支先補，再往舊的，最後補比畫面新的（規格第十一節步驟 3） */
+    @Test
+    fun 先補畫面上的_再從畫面日期往舊補() = runTest {
+        library = object : FakeLibraryRepo() {
+            override suspend fun storyboardShots() = listOf(
+                shotRow(1, "a-dec", 0, 3).copy(eventDate = "2026-12-01"),
+                shotRow(2, "b-aug", 0, 3).copy(eventDate = "2026-08-01"),
+                shotRow(3, "c-jun", 0, 3).copy(eventDate = "2026-06-01"),
+            )
+        }
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        watchPageAnswer = { WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null) }
+        priority.show("b-aug", "2026-08-01")
+
+        manager().runBatch()
+
+        assertEquals(listOf("b-aug", "c-jun", "a-dec"), fetched)
     }
 
     /** 畫面上等回填的格子靠這個通知重讀：每支影片處理完叫一次，不論寫好還是判定 lost */

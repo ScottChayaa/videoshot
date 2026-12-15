@@ -52,6 +52,7 @@ import com.xenyaa.videoshot.backup.RemoteBackup
 import com.xenyaa.videoshot.backup.RestoreManager
 import com.xenyaa.videoshot.backup.RestoreResult
 import com.xenyaa.videoshot.backfill.BackfillManager
+import com.xenyaa.videoshot.backfill.BackfillPriority
 import com.xenyaa.videoshot.data.FacetEdits
 import com.xenyaa.videoshot.data.FacetUsage
 import com.xenyaa.videoshot.data.ShotDeleter
@@ -189,6 +190,9 @@ class AppContainer(context: Context) : AppRootDeps {
     /** 回填每處理完一支影片加一，縮圖牆上還在等回填的格子據此重讀（`ThumbLoader.revision`） */
     private val thumbRevision = MutableStateFlow(0L)
 
+    /** 畫面上在等回填的格子（縮圖牆登記、回填挑下一支時讀） */
+    private val backfillPriority = BackfillPriority()
+
     /**
      * 記憶體 LRU 的容量依裝置可用記憶體估：一張 320×180 的 ARGB_8888 約 230 KB，
      * 取可用堆疊的 1/8 換算張數，夾在 60～240 之間。
@@ -209,6 +213,7 @@ class AppContainer(context: Context) : AppRootDeps {
             cover = coverFetcher::invoke,
             maxEntries = entries,
             revision = thumbRevision,
+            watchPending = { shot -> backfillPriority.show(shot.videoId, shot.eventDate) },
         )
     }
 
@@ -243,6 +248,7 @@ class AppContainer(context: Context) : AppRootDeps {
             io = Dispatchers.IO,
             nowSec = { System.currentTimeMillis() / 1000 },
             onVideoDone = { thumbRevision.update { it + 1 } },
+            priority = backfillPriority,
         )
     }
 

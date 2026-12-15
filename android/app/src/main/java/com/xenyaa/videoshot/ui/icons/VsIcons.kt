@@ -333,6 +333,17 @@ object VsIcons {
         )
     }
 
+    /** 沙漏（Lucide `hourglass`）：縮圖還在等回填（2026-12-15 scott）。 */
+    val Hourglass: ImageVector by lazy {
+        strokeIcon(
+            "hourglass",
+            "M5 22h14",
+            "M5 2h14",
+            "M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22",
+            "M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+        )
+    }
+
     /** 倒 U 形的框加一把剪刀、把手朝下（仿小米控制中心的截圖圖示）：Lightbox【截圖】（2026-11-16 scott）。圓形改寫成兩段弧線。 */
     val Screenshot: ImageVector by lazy {
         strokeIcon(
