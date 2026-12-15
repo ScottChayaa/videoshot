@@ -19,6 +19,7 @@ import com.xenyaa.videoshot.thumbs.ThumbSource
 import com.xenyaa.videoshot.thumbs.Thumbs
 import com.xenyaa.videoshot.ui.theme.VideoshotTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -118,6 +119,33 @@ class ThumbTileTest {
         compose.onNodeWithTag(PLACEHOLDER_ICON_TAG, useUnmergedTree = true).assertDoesNotExist()
         // 載入中也唸得出名稱
         compose.onNodeWithContentDescription("片段縮圖 01:05").assertExists()
+    }
+
+    /** 還原後縮圖還在等回填：畫骨架；回填處理完這支影片（revision 變了）就自動換成真圖（2026-12-15 scott） */
+    @Test fun 等回填時畫骨架_回填好自動換圖() {
+        var source: ThumbSource = ThumbSource.Pending
+        val revision = MutableStateFlow(0L)
+        val waiting = ThumbLoader(
+            thumbs = object : Thumbs {
+                override suspend fun thumbFor(shot: ShotRow) = source
+                override fun fileOf(key: ThumbKey) = File("/unused")
+                override fun exists(key: ThumbKey) = false
+                override suspend fun delete(key: ThumbKey) = Unit
+                override suspend fun deleteVideo(videoId: String) = Unit
+            },
+            decodeFile = { ImageBitmap(4, 4) }, decodeBytes = { null }, cover = { error("不該抓封面") },
+            revision = revision,
+        )
+        compose.setContent { VideoshotTheme { ThumbTile(shot, waiting, {}, Modifier.width(120.dp)) } }
+        compose.waitForIdle()
+        compose.onNodeWithTag(SKELETON_TAG, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("01:05").assertDoesNotExist()
+
+        source = ThumbSource.LocalFile(File("/a.webp"))
+        revision.value = 1
+        compose.waitForIdle()
+        compose.onNodeWithTag(SKELETON_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(PLACEHOLDER_ICON_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun 預留圖可以只畫圖示不畫秒數() {

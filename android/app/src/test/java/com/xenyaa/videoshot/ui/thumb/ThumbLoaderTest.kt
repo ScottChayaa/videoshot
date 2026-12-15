@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,17 +70,24 @@ class ThumbLoaderTest {
         assertEquals(1, bytes)
     }
 
+    /** 還在等回填：不拿影片封面頂著（2026-12-15 scott），也不進快取——回填寫好之後下一次讀要拿得到新圖 */
     @Test
-    fun 缺圖時退回封面() = runTest {
-        var covers = mutableListOf<String>()
+    fun 等回填時不抓封面也不快取() = runTest {
+        val covers = mutableListOf<String>()
+        val thumbs = FakeThumbs { ThumbSource.Pending }
         val loader = ThumbLoader(
-            thumbs = FakeThumbs { ThumbSource.Cover(it.videoId) },
-            decodeFile = { null },
+            thumbs = thumbs,
+            decodeFile = { ImageBitmap(1, 1) },
             decodeBytes = { null },
             cover = { covers += it; ImageBitmap(1, 1) },
         )
-        assertNotNull(loader.load(row(1, "abc")))
-        assertEquals(listOf("abc"), covers)
+        assertEquals(ThumbResult.Pending, loader.loadState(row(1, "abc")))
+        assertNull(loader.load(row(1, "abc")))
+        assertEquals(emptyList<String>(), covers)
+        assertNull(loader.peek(row(1, "abc")))
+
+        thumbs.source = { ThumbSource.LocalFile(File("/a.webp")) }
+        assertTrue(loader.loadState(row(1, "abc")) is ThumbResult.Ready)
     }
 
     /** 無法取回的圖回 null，畫面自己畫中性預留圖（手冊 §一「不是破圖」）。 */

@@ -73,8 +73,14 @@ class BackfillManager(
     private val sleep: suspend (Long) -> Unit = { ms -> delay(ms) },
     private val videoGapMs: Long = 3_000L,
     private val batchLimit: Int = 500,
+    /** 一支影片處理完（寫好、或判定抓不回來）就叫一次，讓畫面上還在等回填的格子重讀 */
+    private val onVideoDone: () -> Unit = {},
 ) {
-    /** 規格第十一節步驟 1：掃 library.db 全部 storyboard shot,缺檔的補進 thumb_state。已追蹤的不動。 */
+    /**
+     * 規格第十一節步驟 1：掃 library.db 全部 storyboard shot,缺檔的補進 thumb_state。
+     * 已追蹤的不動，只有標成 ok、檔案卻不見的改回 missing（thumb_state 由檔案在不在推導，規格第十一節）——
+     * 不改的話畫面會一直等一張不會來的圖
+     */
     suspend fun scanForMissing(): Unit = withContext(io) {
         val now = nowSec()
         val toInsert = mutableListOf<ThumbStateEntity>()
@@ -82,7 +88,7 @@ class BackfillManager(
             val level = shot.sbLevel ?: continue
             val frameIndex = shot.frameIndex ?: continue
             if (thumbs.exists(ThumbKey(shot.videoId, level, frameIndex))) continue
-            if (cacheRepo.thumbState(shot.videoId, level, frameIndex) == null) {
+            if (cacheRepo.thumbState(shot.videoId, level, frameIndex)?.state.let { it == null || it == "ok" }) {
                 toInsert += ThumbStateEntity(shot.videoId, level, frameIndex, "missing", 0, now, null)
             }
         }
@@ -112,6 +118,7 @@ class BackfillManager(
             cacheRepo.putThumbStates(
                 alreadyOnDisk.map { it.copy(state = "ok", attempts = 0, nextTryAt = 0L, lostReason = null) }
             )
+            onVideoDone()
         }
         if (stillMissing.isEmpty()) {
             // 整批都只是狀態沒對上檔案，沒有真的下載任何東西。`remaining` 照樣照實查——
@@ -149,6 +156,7 @@ class BackfillManager(
                     }
                 }
             }
+            onVideoDone()
         }
         val remaining = cacheRepo.thumbsDueForRetry(nowSec(), 1).isNotEmpty()
         BackfillRunResult.Continued(remaining)

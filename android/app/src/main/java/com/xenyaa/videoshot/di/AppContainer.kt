@@ -109,8 +109,10 @@ import com.xenyaa.videoshot.query.OkHttpGeminiClient
 import com.xenyaa.videoshot.query.QueryResolver
 import com.xenyaa.videoshot.ui.account.AccountDeps
 import com.xenyaa.videoshot.ui.shell.AppRootDeps
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.time.LocalDate
 
@@ -184,6 +186,9 @@ class AppContainer(context: Context) : AppRootDeps {
         )
     }
 
+    /** 回填每處理完一支影片加一，縮圖牆上還在等回填的格子據此重讀（`ThumbLoader.revision`） */
+    private val thumbRevision = MutableStateFlow(0L)
+
     /**
      * 記憶體 LRU 的容量依裝置可用記憶體估：一張 320×180 的 ARGB_8888 約 230 KB，
      * 取可用堆疊的 1/8 換算張數，夾在 60～240 之間。
@@ -203,6 +208,7 @@ class AppContainer(context: Context) : AppRootDeps {
             },
             cover = coverFetcher::invoke,
             maxEntries = entries,
+            revision = thumbRevision,
         )
     }
 
@@ -236,6 +242,7 @@ class AppContainer(context: Context) : AppRootDeps {
             },
             io = Dispatchers.IO,
             nowSec = { System.currentTimeMillis() / 1000 },
+            onVideoDone = { thumbRevision.update { it + 1 } },
         )
     }
 

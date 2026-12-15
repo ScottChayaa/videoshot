@@ -52,6 +52,8 @@ class BackfillManagerTest {
     private var capturedRelocatedSourceLevel: Int? = null
     private var capturedHarvestFrameIndexes: List<Int>? = null
 
+    private var videosDone = 0
+
     private fun manager(videoGapMs: Long = 0L) = BackfillManager(
         libraryRepo = library,
         cacheRepo = cache,
@@ -72,6 +74,7 @@ class BackfillManagerTest {
         nowSec = { now },
         sleep = { },
         videoGapMs = videoGapMs,
+        onVideoDone = { videosDone++ },
     )
 
     private fun okPage() =
@@ -95,6 +98,45 @@ class BackfillManagerTest {
 
         assertEquals("missing", cache.thumbState("v1", 3, 0)!!.state)
         assertEquals("lost", cache.thumbState("v1", 3, 1)!!.state) // 已追蹤的沒被掃描蓋掉
+    }
+
+    @Test
+    fun 掃描把標成ok但檔案不見的改回missing() = runTest {
+        library = object : FakeLibraryRepo() {
+            override suspend fun storyboardShots() = listOf(shotRow(1, "v1", 0, 3), shotRow(2, "v1", 1, 3))
+        }
+        cache = FakeCacheRepo()
+        cache.putThumbStates(
+            listOf(
+                ThumbStateEntity("v1", 3, 0, "ok", 0, 0L, null),
+                ThumbStateEntity("v1", 3, 1, "ok", 0, 0L, null),
+            )
+        )
+        thumbs = FakeThumbs(mutableSetOf(ThumbKey("v1", 3, 1))) // 只有第 1 格的檔案還在
+
+        manager().scanForMissing()
+
+        assertEquals("missing", cache.thumbState("v1", 3, 0)!!.state)
+        assertEquals("ok", cache.thumbState("v1", 3, 1)!!.state)
+    }
+
+    /** 畫面上等回填的格子靠這個通知重讀：每支影片處理完叫一次，不論寫好還是判定 lost */
+    @Test
+    fun 每支影片處理完通知一次() = runTest {
+        library = FakeLibraryRepo()
+        cache = FakeCacheRepo()
+        cache.putThumbStates(
+            listOf(
+                ThumbStateEntity("v1", 3, 0, "missing", 0, 0L, null),
+                ThumbStateEntity("v2", 3, 0, "missing", 0, 0L, null),
+            )
+        )
+        thumbs = FakeThumbs()
+        watchPageAnswer = { WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null) }
+
+        manager().runBatch()
+
+        assertEquals(2, videosDone)
     }
 
     @Test

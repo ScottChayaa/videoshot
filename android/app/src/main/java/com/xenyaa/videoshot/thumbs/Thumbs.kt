@@ -19,8 +19,11 @@ sealed interface ThumbSource {
         override fun hashCode(): Int = webp.contentHashCode()
     }
 
-    /** 縮圖還沒回填：先顯示影片封面（無簽章、不會過期） */
-    data class Cover(val videoId: String) : ThumbSource
+    /**
+     * 縮圖還沒回填：畫面先畫骨架，回填寫好這支影片時再讀一次（[ThumbLoader] 的 `revision`）。
+     * 不拿影片封面頂著：封面跟那一秒的畫面無關，整面牆都是同一張封面只會誤導
+     */
+    data object Pending : ThumbSource
 
     /** 無法取回：顯示預留圖（規格第七節、第十一節的 lost 狀態） */
     data object Placeholder : ThumbSource
@@ -39,5 +42,5 @@ interface Thumbs {
     suspend fun deleteVideo(videoId: String)
 }
 
-/** 封面圖的網址。無簽章、不會過期，所以缺圖時拿它頂著是安全的（規格第五節）。 */
+/** 封面圖的網址。無簽章、不會過期（規格第五節）；取圖第一步的歷史紀錄用。 */
 fun coverUrl(videoId: String): String = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"

@@ -28,11 +28,14 @@ import com.xenyaa.videoshot.data.repo.model.ShotRow
 import com.xenyaa.videoshot.ui.common.VsSkeletonBlock
 import com.xenyaa.videoshot.ui.icons.VsIcons
 import com.xenyaa.videoshot.ui.theme.AppTheme
+import kotlinx.coroutines.flow.first
 
 /**
  * 一張縮圖。三種狀態：
  * - **載入中**：灰色骨架塊（[VsSkeletonBlock]），不畫圖示與秒數 —— 通常幾幀後就換成真圖，
- *   秒數文字閃一下體感不好（2026-10-22 scott）。不加亮光掃過：每格一個動畫圖層，捲動時反而拖慢每一幀
+ *   秒數文字閃一下體感不好（2026-10-22 scott）。不加亮光掃過：每格一個動畫圖層，捲動時反而拖慢每一幀。
+ *   **縮圖還在等回填**（還原後）也畫骨架，回填每處理完一支影片（`loader.revision` 變了）就重讀一次，
+ *   寫好了自動換成真圖（2026-12-15 scott：不要拿影片封面頂著）
  * - **有圖**：畫圖
  * - **拿不到圖**：**中性的預留圖並標影片秒數**（手冊 §一：不是破圖）
  *
@@ -60,7 +63,15 @@ fun ThumbImage(
     // 快取沒有才是「載入中」；load() 回 null 才是「拿不到圖」
     val cached = remember(shot.id, loader) { loader.peek(shot)?.let(ThumbState::Ready) ?: ThumbState.Loading }
     val state by produceState(cached, shot.id, loader) {
-        value = loader.load(shot)?.let(ThumbState::Ready) ?: ThumbState.Missing
+        loader.revision.first {
+            val result = loader.loadState(shot)
+            value = when (result) {
+                is ThumbResult.Ready -> ThumbState.Ready(result.image)
+                ThumbResult.Pending -> ThumbState.Loading
+                ThumbResult.Missing -> ThumbState.Missing
+            }
+            result != ThumbResult.Pending
+        }
     }
     val bitmap = (state as? ThumbState.Ready)?.image
     val described = if (contentDescription != null) {

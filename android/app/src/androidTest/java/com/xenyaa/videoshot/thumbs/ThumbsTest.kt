@@ -51,10 +51,8 @@ class ThumbsTest {
     }
 
     @Test
-    fun 檔案不在的時候退回封面圖() = runTest {
-        val src = thumbs.thumbFor(shot())
-        assertTrue("實際是 $src", src is ThumbSource.Cover)
-        assertEquals("v1", (src as ThumbSource.Cover).videoId)
+    fun 檔案不在的時候等回填() = runTest {
+        assertEquals(ThumbSource.Pending, thumbs.thumbFor(shot()))
     }
 
     @Test
@@ -97,8 +95,8 @@ class ThumbsTest {
     }
 
     @Test
-    fun 還沒確定lost的缺圖仍然回封面圖() = runTest {
+    fun 還沒確定lost的缺圖仍然等回填() = runTest {
         val stillWaiting = FileThumbs(root, Dispatchers.IO, { id -> images[id] }, isLost = { false })
-        assertEquals(ThumbSource.Cover("v1"), stillWaiting.thumbFor(shot(frameIndex = 9)))
+        assertEquals(ThumbSource.Pending, stillWaiting.thumbFor(shot(frameIndex = 9)))
     }
 }
