@@ -1,10 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <!-- Android 13 主題圖示：系統只看形狀、自己上色。同前景的符號。 -->
-    <group android:scaleX="0.208125" android:scaleY="0.208125" android:translateX="27.36" android:translateY="27.36">
-        <path android:pathData="M72,28H184a16,16 0 0,1 16,16V217.6A6,6 0 0,1 191,222.8L132,188.7A8,8 0 0,0 124,188.7L65,222.8A6,6 0 0,1 56,217.6V44a16,16 0 0,1 16,-16ZM108,87.3V132.7A10,10 0 0,0 123,141.35L162.3,118.65A10,10 0 0,0 162.3,101.35L123,78.65A10,10 0 0,0 108,87.3Z" android:fillColor="#FFFFFF" android:fillType="evenOdd" />
+    <group android:scaleX="0.28125" android:scaleY="0.28125" android:translateX="18" android:translateY="18">
+        <group android:translateX="-1" android:translateY="1">
+            <path android:pathData="M59.9 92.05A18 18 0 0 1 92.1 75.95L124 139.75L141.96 103.84A36 36 0 0 0 174.16 119.94L140.1 188.05A18 18 0 0 1 107.9 188.05Z" android:fillColor="#FFFFFFFF" />
+            <path android:pathData="M144 84A28 28 0 1 1 200 84A28 28 0 1 1 144 84ZM154 84A18 18 0 1 0 190 84A18 18 0 1 0 154 84Z" android:fillColor="#FFFFFFFF" android:fillType="evenOdd" />
+            <path android:pathData="M162 84A10 10 0 1 1 182 84A10 10 0 1 1 162 84Z" android:fillColor="#FFFFFFFF" />
+        </group>
     </group>
 </vector>

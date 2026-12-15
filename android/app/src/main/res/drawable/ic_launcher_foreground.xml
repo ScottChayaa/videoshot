@@ -1,10 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 「書籤那一秒」：書籤裡是播放鍵，底部缺口是 V。路徑照 brand/05-app-and-web-icons/app-icon.svg（256×256 繪製、符號縮 0.74 置中），換算到桌面看得到的中間 72：縮 72/256×0.74、中心對到 54。 -->
-    <group android:scaleX="0.208125" android:scaleY="0.208125" android:translateX="27.36" android:translateY="27.36">
-        <path android:pathData="M72,28H184a16,16 0 0,1 16,16V217.6A6,6 0 0,1 191,222.8L132,188.7A8,8 0 0,0 124,188.7L65,222.8A6,6 0 0,1 56,217.6V44a16,16 0 0,1 16,-16ZM108,87.3V132.7A10,10 0 0,0 123,141.35L162.3,118.65A10,10 0 0,0 162.3,101.35L123,78.65A10,10 0 0,0 108,87.3Z" android:fillColor="#FFBE3D" android:fillType="evenOdd" />
+    <!-- 「錄影鍵 V」：白色 V 的右上角被琥珀色錄影鍵（圈＋點）咬掉一口。路徑照 brand/05-app-and-web-icons/app-icon.svg（256×256 繪製），換算到桌面看得到的中間 72：縮 72/256、平移 18。 -->
+    <group android:scaleX="0.28125" android:scaleY="0.28125" android:translateX="18" android:translateY="18">
+        <group android:translateX="-1" android:translateY="1">
+            <path android:pathData="M59.9 92.05A18 18 0 0 1 92.1 75.95L124 139.75L141.96 103.84A36 36 0 0 0 174.16 119.94L140.1 188.05A18 18 0 0 1 107.9 188.05Z" android:fillColor="#FFFFFFFF" />
+            <path android:pathData="M144 84A28 28 0 1 1 200 84A28 28 0 1 1 144 84ZM154 84A18 18 0 1 0 190 84A18 18 0 1 0 154 84Z" android:fillType="evenOdd">
+                <aapt:attr name="android:fillColor">
+                    <gradient android:type="linear" android:startX="150" android:startY="62" android:endX="196" android:endY="108">
+                        <item android:offset="0" android:color="#FFFFD27A" />
+                        <item android:offset="1" android:color="#FFF59E0B" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path android:pathData="M162 84A10 10 0 1 1 182 84A10 10 0 1 1 162 84Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient android:type="linear" android:startX="150" android:startY="62" android:endX="196" android:endY="108">
+                        <item android:offset="0" android:color="#FFFFD27A" />
+                        <item android:offset="1" android:color="#FFF59E0B" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+        </group>
     </group>
 </vector>
