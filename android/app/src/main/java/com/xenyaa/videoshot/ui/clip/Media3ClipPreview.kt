@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.transformer.CompositionPlayer
@@ -33,7 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * 播放出錯（讀不到素材等）時播放器會停在 IDLE，按播放不會動：記下 [failed]，下次 [play] 先重新準備再播。
  * 素材的格式辨識器照 MediaStore 回報的檔案類型排順序（[MimeFirstExtractorsFactory]）。
  */
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalApi::class)
 class Media3ClipPreview(context: Context) : ClipPreview {
 
     internal val player: CompositionPlayer = context.applicationContext.let { app ->
