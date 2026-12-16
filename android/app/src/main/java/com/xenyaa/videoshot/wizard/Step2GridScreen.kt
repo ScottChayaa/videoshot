@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -50,7 +49,6 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.xenyaa.videoshot.core.time.formatClock
-import com.xenyaa.videoshot.ui.common.ButtonVariant
 import com.xenyaa.videoshot.ui.common.VsActionDock
 import com.xenyaa.videoshot.ui.common.VsFieldButton
 import com.xenyaa.videoshot.ui.common.VsButton
@@ -89,11 +87,8 @@ fun Step2GridScreen(
     onNext: () -> Unit,
     /** 上一次【截圖】的失敗原因；null 代表沒有要說的。 */
     captureError: CaptureError? = null,
-    onPickFromGallery: () -> Unit = {},
     onDismissCaptureError: () -> Unit = {},
-    /** 微調某一格的秒數。**只有相簿來的格子會呼叫它**（規格第五節）。 */
-    onNudgeManual: (Int, Double) -> Unit = { _, _ -> },
-    /** 截圖格與相簿補圖格右上角的 ✕：從牆上移除那一張（2026-10-18）。 */
+    /** 截圖格右上角的 ✕：從牆上移除那一張（2026-10-18）。 */
     onRemoveManual: (Int) -> Unit = {},
     /** 捲動狀態由外面持有：全螢幕時整個畫面離開組合，狀態要留在外面才不會跳回頂端。 */
     gridState: LazyGridState = rememberLazyGridState(),
@@ -104,7 +99,7 @@ fun Step2GridScreen(
         StatusBar(state, onShowAll)
 
         captureError?.let {
-            CaptureErrorBar(it, onPickFromGallery, onDismissCaptureError)
+            CaptureErrorBar(it, onDismissCaptureError)
         }
 
         LazyVerticalGrid(
@@ -120,8 +115,6 @@ fun Step2GridScreen(
                     frameIndex = frameIndex,
                     atSec = state.atSecOf(frameIndex),
                     manual = state.isManual(frameIndex),
-                    nudgable = state.manual.firstOrNull { it.cellIndex == frameIndex }?.fromGallery == true,
-                    onNudge = { delta -> onNudgeManual(frameIndex, delta) },
                     onRemove = { onRemoveManual(frameIndex) },
                     selected = frameIndex in state.selected,
                     taken = frameIndex in state.taken,
@@ -158,15 +151,12 @@ fun Step2GridScreen(
  * 截不到時的提示（規格第五節、手冊 §四第二步）。
  *
  * **廣告與黑畫面分開講。** 廣告是暫時的（等廣告播完再截一次就好），
- * 黑畫面與解不出圖則是這一格真的拿不到，只能從相簿補。講成同一句話會讓使用者
- * 對廣告那種情況做錯處置 —— 跑去翻相簿找一張根本不存在的截圖。
- *
- * 存檔失敗也不給相簿退路：存不進去的話，從相簿選一張同樣存不進去。
+ * 黑畫面與解不出圖則是這一格真的拿不到，只能換一格。講成同一句話會讓使用者做錯處置。
+ * 截不到時不提供從相簿補圖（2026-12-16 拿掉：剪輯已能用相簿的照片，取圖只收影片畫面）。
  */
 @Composable
 private fun CaptureErrorBar(
     error: CaptureError,
-    onPickFromGallery: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val message = when (error) {
@@ -175,7 +165,6 @@ private fun CaptureErrorBar(
         CaptureError.SAVE_FAILED -> "存不進手機，請確認儲存空間還夠"
         CaptureError.BLACK_FRAME, CaptureError.NOT_DECODABLE -> "這一格截不到"
     }
-    val offerGallery = error == CaptureError.BLACK_FRAME || error == CaptureError.NOT_DECODABLE
     // 警示用 warn 色，不是 danger／errorContainer（紅色只留給破壞性動作，手冊 §零）
     Row(
         Modifier
@@ -191,9 +180,6 @@ private fun CaptureErrorBar(
             color = AppTheme.colors.warn,
             modifier = Modifier.weight(1f),
         )
-        if (offerGallery) {
-            VsButton("從相簿選", onPickFromGallery, variant = ButtonVariant.Secondary)
-        }
         IconButton(
             onClick = onDismiss,
             modifier = Modifier.size(AppTheme.spacing.tap).focusRing(RoundedCornerShape(AppTheme.radii.sm)),
@@ -272,8 +258,6 @@ private fun FrameCell(
     frameIndex: Int,
     atSec: Double,
     manual: Boolean,
-    nudgable: Boolean,
-    onNudge: (Double) -> Unit,
     onRemove: () -> Unit,
     selected: Boolean,
     taken: Boolean,
@@ -289,10 +273,10 @@ private fun FrameCell(
     val scrimPill = RoundedCornerShape(AppTheme.radii.sm)
 
     // 外層 Box **不掛點擊語意**，只負責背景／排版。
-    // 微調鈕不能是「整格點擊區」那個語意節點的子孫 —— combinedClickable 會把子孫
+    // 移除鈕不能是「整格點擊區」那個語意節點的子孫 —— combinedClickable 會把子孫
     // 合併進自己（無障礙用途），子孫若也是可點擊節點，合併時它的 OnClick 會蓋掉
-    // 整格自己的 OnClick。讓微調鈕當外層 Box 的手足，兩個語意節點才不會互相吃掉。
-    BoxWithConstraints(
+    // 整格自己的 OnClick。讓移除鈕當外層 Box 的手足，兩個語意節點才不會互相吃掉。
+    Box(
         Modifier
             .aspectRatio(1f)
             // 已收藏：整格半透明（原型 .wz-cell.locked），不再蓋黑色遮罩與鎖頭
@@ -300,7 +284,6 @@ private fun FrameCell(
             .clip(cellShape)
             .background(AppTheme.colors.surface2)
     ) {
-        val compact = maxWidth < NUDGE_COMPACT_WIDTH
         Box(
             Modifier
                 .fillMaxSize()
@@ -348,9 +331,7 @@ private fun FrameCell(
             // 手動格的時間前面加剪刀圖示（同底部列【截圖】鈕），標出這一格是使用者自己補的，
             // 不是 YouTube 的 storyboard（規格第五節）。放右下角 —— 左上角是徽章。
             // 無障礙名稱整塊設成「截圖 MM:SS」：圖示本身不唸，免得唸兩次。
-            // 相簿來的手動格左下角還有 ±1 秒微調鈕，格子窄（< NUDGE_COMPACT_WIDTH）時兩者放不下，
-            // 這時只留時間 —— 有微調鈕就已經看得出這是自己補的圖。
-            val shotMark = manual && !(nudgable && compact)
+            val shotMark = manual
             Row(
                 Modifier
                     .align(Alignment.BottomEnd)
@@ -368,50 +349,27 @@ private fun FrameCell(
         }
 
         if (manual) {
-            // 右上角 ✕：移除這張截圖／補圖（底部會出「已移除…【復原】」，不另外確認）。
-            // 跟 ±1 秒微調鈕一樣是外層 Box 的手足、實際尺寸 24×22dp 避開格子中心 ——
-            // 點格子中央仍然是勾選，不會誤刪（理由見下面微調鈕的註解）
-            NudgeButton(
-                glyph = null,
-                label = if (nudgable) "移除這張補圖" else "移除這張截圖",
+            // 右上角 ✕：移除這張截圖（底部會出「已移除…【復原】」，不另外確認）。
+            // 是外層 Box 的手足，不在整格點擊的合併子樹裡；而且**實際尺寸（24×22dp）
+            // 不蓋到格子中心**：Compose 會把小於 48dp 的觸控目標往外擴，但「實際範圍內的命中」
+            // 一律贏過「擴張範圍內的命中」，所以只要實際範圍避開中心，點中心就是整格的勾選，不會誤刪
+            RemoveButton(
+                label = "移除這張截圖",
                 shape = scrimPill,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp),
                 onClick = onRemove,
             )
         }
 
-        if (nudgable) {
-            // ±1 秒微調：**只有相簿選來的圖有**。截圖的圖與秒數是同一瞬間取的，
-            // 給了微調鈕等於承諾一件做不到的事（規格第五節、手冊第 93 行）。
-            // 是外層 Box 的手足，不在整格點擊的合併子樹裡；而且**實際尺寸（24×22dp）
-            // 不蓋到格子中心**：Compose 會把小於 48dp 的觸控目標往外擴，但「實際範圍內的命中」
-            // 一律贏過「擴張範圍內的命中」，所以只要實際範圍避開中心，點中心就是整格的勾選。
-            // 格子是正方形，320dp 寬時約 80dp 高，鈕頂在 80−2−22＝56dp，中心在 40dp，留餘裕。
-            Row(
-                Modifier.align(Alignment.BottomStart).padding(start = AppTheme.spacing.s1, bottom = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NudgeButton("−", "往前 1 秒", scrimPill) { onNudge(-1.0) }
-                NudgeButton("＋", "往後 1 秒", scrimPill) { onNudge(1.0) }
-            }
-        }
     }
 }
 
 /**
- * 相簿手動格的格寬低於這個值時，右下角時間標籤不加「截圖 」前綴：
- * 左下角微調鈕（約 54dp）＋「截圖 MM:SS」標籤（約 60dp）＋邊距放不下。
- */
-private val NUDGE_COMPACT_WIDTH = 122.dp
-
-/**
- * 格子上的小鈕（±1 秒微調、右上角的移除 ✕）：scrim 底白字，實際尺寸 24×22dp（觸控區由 Compose 擴到 48dp）。
- * 名稱由呼叫端給（測試與無障礙靠它定位）。[glyph] 是 null 時畫 ✕ 圖示。
+ * 格子右上角的移除 ✕：scrim 底，實際尺寸 24×22dp（觸控區由 Compose 擴到 48dp）。
+ * 名稱由呼叫端給（測試與無障礙靠它定位）。
  */
 @Composable
-private fun NudgeButton(
-    glyph: String?,
+private fun RemoveButton(
     label: String,
     shape: RoundedCornerShape,
     modifier: Modifier = Modifier,
@@ -426,11 +384,7 @@ private fun NudgeButton(
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (glyph != null) {
-            Text(glyph, style = MaterialTheme.typography.bodyMedium, color = Color.White)
-        } else {
-            Icon(VsIcons.Close, null, tint = Color.White, modifier = Modifier.size(14.dp))
-        }
+        Icon(VsIcons.Close, null, tint = Color.White, modifier = Modifier.size(14.dp))
     }
 }
 

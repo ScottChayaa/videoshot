@@ -28,9 +28,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,16 +60,6 @@ fun WizardScreen(
     loadCover: suspend (String) -> ImageBitmap? = { null },
 ) {
     val step by vm.step.collectAsStateWithLifecycle()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    /**
-     * 相簿選圖（規格第五節的退路）。用 Photo Picker —— 它不需要讀取儲存空間的權限，
-     * 使用者只交出他挑的那一張。
-     */
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        // 按取消就是 null —— 什麼都不做，不要冒出一句錯誤訊息
-        if (uri != null) vm.addFromGalleryUri(context.contentResolver, uri)
-    }
-
     var takenTapped by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
@@ -196,11 +183,7 @@ fun WizardScreen(
                                     onShowAll = { current.setShowAll(it) },
                                     onNext = { vm.goTo(WizardStep.DETAILS) },
                                     captureError = captureError,
-                                    onPickFromGallery = { pickImage.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                    ) },
                                     onDismissCaptureError = { vm.dismissCaptureError() },
-                                    onNudgeManual = { cell, delta -> vm.nudgeManual(cell, delta) },
                                     onRemoveManual = { vm.removeManual(it) },
                                     gridState = gridState,
                                     modifier = Modifier.weight(1f),
@@ -284,7 +267,7 @@ private fun ManualNoticeEffect(vm: WizardViewModel, host: SnackbarHostState) {
                     val clock = formatClock(notice.cell.atSec)
                     val text = when (notice) {
                         is ManualNotice.Captured -> "已截圖 $clock"
-                        is ManualNotice.Removed -> if (notice.cell.fromGallery) "已移除補圖 $clock" else "已移除截圖 $clock"
+                        is ManualNotice.Removed -> "已移除截圖 $clock"
                     }
                     undone = host.showSnackbar(text, actionLabel = "復原", duration = SnackbarDuration.Short) ==
                         SnackbarResult.ActionPerformed

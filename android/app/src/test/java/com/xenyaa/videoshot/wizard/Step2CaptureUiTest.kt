@@ -33,7 +33,6 @@ class Step2CaptureUiTest {
 
     private fun show(
         error: CaptureError?,
-        onPickFromGallery: () -> Unit = {},
         onDismissCaptureError: () -> Unit = {},
     ) {
         compose.setContent {
@@ -49,15 +48,13 @@ class Step2CaptureUiTest {
                 onShowAll = {},
                 onNext = {},
                 captureError = error,
-                onPickFromGallery = onPickFromGallery,
                 onDismissCaptureError = onDismissCaptureError,
             )
         }
     }
 
     private fun showCell(
-        fromGallery: Boolean,
-        onNudge: (Int, Double) -> Unit = { _, _ -> },
+        onRemove: (Int) -> Unit = {},
         onToggle: (Int) -> Unit = {},
     ) {
         val plan = source.plan
@@ -68,7 +65,7 @@ class Step2CaptureUiTest {
                     plan = plan,
                     converging = false,
                     ready = setOf(cell),
-                    manual = listOf(ManualCell(cell, 20.0, java.io.File("/tmp/a.webp"), fromGallery)),
+                    manual = listOf(ManualCell(cell, 20.0, java.io.File("/tmp/a.webp"))),
                 ),
                 bitmapFor = { null },
                 haptics = FakeHaptics(),
@@ -79,76 +76,48 @@ class Step2CaptureUiTest {
                 onTakeShot = {},
                 onShowAll = {},
                 onNext = {},
-                onNudgeManual = onNudge,
+                onRemoveManual = onRemove,
             )
         }
     }
 
     @Test
-    fun 相簿來的格子有正負1秒的微調鈕() {
-        showCell(fromGallery = true)
-        compose.onNodeWithContentDescription("往前 1 秒").assertIsDisplayed()
-        compose.onNodeWithContentDescription("往後 1 秒").assertIsDisplayed()
-    }
-
-    @Test
-    fun 截圖來的格子沒有微調鈕() {
+    fun 截圖格沒有微調鈕() {
         // 圖與秒數同一瞬間取的，給了微調鈕就是給錯誤的承諾（規格第五節）
-        showCell(fromGallery = false)
+        showCell()
         compose.onAllNodesWithContentDescription("往前 1 秒").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("往後 1 秒").assertCountEquals(0)
     }
 
     @Test
-    fun 按微調鈕會帶著格號與秒數回報() {
-        var got: Pair<Int, Double>? = null
-        showCell(fromGallery = true, onNudge = { c, d -> got = c to d })
-        compose.onNodeWithContentDescription("往後 1 秒").performClick()
-        assertEquals(source.plan.frameCount to 1.0, got)
-    }
-
-    @Test
-    fun 黑畫面時顯示這一格截不到並提供從相簿選() {
+    fun 黑畫面時顯示這一格截不到而且不提供從相簿選() {
         show(CaptureError.BLACK_FRAME)
         compose.onNodeWithText("這一格截不到", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("從相簿選").assertIsDisplayed()
+        compose.onAllNodesWithText("從相簿選").assertCountEquals(0)
     }
 
     @Test
     fun 解不出圖與黑畫面同一種處置() {
         show(CaptureError.NOT_DECODABLE)
         compose.onNodeWithText("這一格截不到", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("從相簿選").assertIsDisplayed()
     }
 
     @Test
     fun 廣告播放中的說法不一樣() {
-        // 廣告是暫時的：等一下再截就好，不必請使用者去翻相簿
         show(CaptureError.AD_PLAYING)
         compose.onNodeWithText("廣告", substring = true).assertIsDisplayed()
-        compose.onAllNodesWithText("從相簿選").assertCountEquals(0)
     }
 
     @Test
-    fun 存檔失敗不給相簿退路() {
-        // 存不進去的話，從相簿選一張同樣存不進去
+    fun 存檔失敗說明儲存空間() {
         show(CaptureError.SAVE_FAILED)
         compose.onNodeWithText("儲存空間", substring = true).assertIsDisplayed()
-        compose.onAllNodesWithText("從相簿選").assertCountEquals(0)
     }
 
     @Test
     fun 沒有錯誤時不顯示提示() {
         show(null)
         compose.onAllNodesWithText("這一格截不到", substring = true).assertCountEquals(0)
-    }
-
-    @Test
-    fun 按從相簿選會回呼() {
-        var picked = false
-        show(CaptureError.BLACK_FRAME, onPickFromGallery = { picked = true })
-        compose.onNodeWithText("從相簿選").performClick()
-        assertTrue(picked)
     }
 
     @Test
@@ -160,40 +129,38 @@ class Step2CaptureUiTest {
     }
 
     /**
-     * 回歸（最終審查 I-2）：±1 秒鈕原本在整格點擊區裡面，Compose 把小目標擴到 48dp，
-     * 「＋」蓋到格子中心，點中心變成「往後 1 秒」而不是勾選（資料正確性：秒數被偷偷改掉）。
-     * 現在微調鈕是整格的手足、實際範圍避開中心；點中心一律是勾選。
+     * 右上角的移除 ✕ 是整格的手足、實際範圍避開中心；點中心一律是勾選，不會誤刪
+     * （原本是給 ±1 秒微調鈕的回歸測試，最終審查 I-2；微調鈕拿掉後由移除鈕承接同一條規則）。
      */
     private fun assertCentreTapToggles() {
         val toggled = mutableListOf<Int>()
-        val nudged = mutableListOf<Double>()
-        showCell(fromGallery = true, onNudge = { _, d -> nudged += d }, onToggle = { toggled += it })
+        val removed = mutableListOf<Int>()
+        showCell(onRemove = { removed += it }, onToggle = { toggled += it })
         compose.onNodeWithContentDescription("第 5 格 00:20").performClick()
         assertEquals(listOf(source.plan.frameCount), toggled)
-        assertEquals("點中心不該觸發微調", emptyList<Double>(), nudged)
+        assertEquals("點中心不該觸發移除", emptyList<Int>(), removed)
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w320dp-h640dp")
-    fun 相簿手動格點中心是勾選_320寬() = assertCentreTapToggles()
+    fun 截圖格點中心是勾選_320寬() = assertCentreTapToggles()
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h800dp")
-    fun 相簿手動格點中心是勾選_360寬() = assertCentreTapToggles()
+    fun 截圖格點中心是勾選_360寬() = assertCentreTapToggles()
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp")
-    fun 相簿手動格點中心是勾選_411寬() = assertCentreTapToggles()
+    fun 截圖格點中心是勾選_411寬() = assertCentreTapToggles()
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h800dp")
-    fun 微調鈕在窄格子上仍然點得到而且不順便勾選() {
+    fun 移除鈕點得到而且不順便勾選() {
         val toggled = mutableListOf<Int>()
-        val nudged = mutableListOf<Double>()
-        showCell(fromGallery = true, onNudge = { _, d -> nudged += d }, onToggle = { toggled += it })
-        compose.onNodeWithContentDescription("往後 1 秒").performClick()
-        compose.onNodeWithContentDescription("往前 1 秒").performClick()
-        assertEquals(listOf(1.0, -1.0), nudged)
+        val removed = mutableListOf<Int>()
+        showCell(onRemove = { removed += it }, onToggle = { toggled += it })
+        compose.onNodeWithContentDescription("移除這張截圖").performClick()
+        assertEquals(listOf(source.plan.frameCount), removed)
         assertEquals(emptyList<Int>(), toggled)
     }
 }

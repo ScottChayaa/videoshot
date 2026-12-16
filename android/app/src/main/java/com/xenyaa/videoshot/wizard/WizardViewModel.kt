@@ -1,8 +1,5 @@
 package com.xenyaa.videoshot.wizard
 
-import android.content.ContentResolver
-import android.graphics.ImageDecoder
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xenyaa.videoshot.core.details.DetailsPatch
@@ -25,7 +22,6 @@ import com.xenyaa.videoshot.data.repo.model.RecentVideo
 import com.xenyaa.videoshot.capture.Capture
 import com.xenyaa.videoshot.capture.CaptureResult
 import com.xenyaa.videoshot.capture.ManualImageStore
-import com.xenyaa.videoshot.capture.encodeManualWebp
 import com.xenyaa.videoshot.player.Player
 import com.xenyaa.videoshot.wizard.frames.FrameSource
 import kotlinx.coroutines.CancellationException
@@ -246,7 +242,7 @@ class WizardViewModel(
             val survivors = payload.manual.mapNotNull { m ->
                 // 檔案不見了（使用者清了資料）就跳過這一張，其餘照常還原
                 manualImages(payload.videoId).fileNamed(m.fileName)
-                    ?.let { ManualCell(m.cell, m.atSec, it, m.fromGallery) }
+                    ?.let { ManualCell(m.cell, m.atSec, it) }
             }
             val plan = store2.state.value.plan
             // 層級變了（續做要重抓 watch page，pickLevel 可能挑到別的層級）＝ **格號空間整個換了一套**：
@@ -323,7 +319,7 @@ class WizardViewModel(
                 // 存錯的話，在第三步用選擇器只挑 3 張填過圖資再離開，續做回來就只剩那 3 張
                 selected = state2.selected.sorted(),
                 manual = state2.manual.map {
-                    DraftManual(it.cellIndex, it.atSec, it.file.name, it.fromGallery)
+                    DraftManual(it.cellIndex, it.atSec, it.file.name)
                 },
                 details = state3?.details.orEmpty()
                     .mapKeys { it.key.toString() }
@@ -633,12 +629,12 @@ class WizardViewModel(
                         if (file == null) {
                             _captureError.value = CaptureError.SAVE_FAILED
                         } else {
-                            val cell = store.addManual(result.atSec, file, fromGallery = false)
+                            val cell = store.addManual(result.atSec, file)
                             // 成功了就把上一次的失敗訊息收掉，否則畫面會留著一句過期的話
                             _captureError.value = null
                             // 「已截圖 MM:SS【復原】」：一截就發現截壞了，按一下就丟掉
                             _manualNotices.tryEmit(
-                                ManualNotice.Captured(ManualCell(cell, result.atSec, file, fromGallery = false)),
+                                ManualNotice.Captured(ManualCell(cell, result.atSec, file)),
                             )
                         }
                     }
@@ -693,58 +689,6 @@ class WizardViewModel(
 
     private fun deleteManualFile(file: java.io.File) {
         viewModelScope.launch(Dispatchers.IO) { runCatching { file.delete() } }
-    }
-
-    /**
-     * 相簿選來的圖：秒數取播放器**當下**的位置。
-     *
-     * 那是近似值（圖跟播放器沒有關係），所以之後可以用 [nudgeManual] ±1 秒微調 ——
-     * 這正是它與【截圖】不同的地方：截圖的秒數與圖是同一瞬間取的，調了就對不上。
-     */
-    fun addFromGallery(webp: ByteArray) {
-        val store = _step2.value ?: return
-        val videoId = _loaded.value?.videoId ?: return
-        viewModelScope.launch {
-            val atSec = (player?.currentTime() ?: 0.0).coerceAtLeast(0.0)
-            val file = runCatching { manualImages(videoId).save(webp) }.getOrNull()
-            if (file == null) {
-                _captureError.value = CaptureError.SAVE_FAILED
-            } else {
-                store.addManual(atSec, file, fromGallery = true)
-                _captureError.value = null
-            }
-        }
-    }
-
-    /**
-     * 從 Photo Picker 的 uri 解圖、照比例縮到長邊 320 的 WebP，再交給 [addFromGallery]。
-     *
-     * **只有這一段碰得到 Android 的影像 API**；秒數與插入牆上的規則留在 [addFromGallery]，
-     * 那一段才測得動（`Bitmap` 在純 JVM 測試裡是 not mocked）。
-     * 解不出來、編不出來都當成一種失敗型態，不當機。
-     */
-    fun addFromGalleryUri(resolver: ContentResolver, uri: Uri) {
-        viewModelScope.launch {
-            val webp = withContext(Dispatchers.IO) {
-                runCatching {
-                    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { d, _, _ ->
-                        // 要能讀 pixel（縮圖用得到），所以不能是 HARDWARE bitmap
-                        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                    }
-                    encodeManualWebp(bitmap)
-                }.getOrNull()
-            }
-            if (webp == null) _captureError.value = CaptureError.NOT_DECODABLE else addFromGallery(webp)
-        }
-    }
-
-    /**
-     * ±1 秒微調。**只有相簿選來的圖該用它**（規格第五節、手冊第 93 行）——
-     * 截圖的秒數與圖是同一瞬間取的，調了就對不上。這條規則由畫面把關：
-     * 只對相簿來的格子顯示微調鈕。
-     */
-    fun nudgeManual(cell: Int, deltaSec: Double) {
-        _step2.value?.nudgeManual(cell, deltaSec)
     }
 
     // ---- 第三步 ----

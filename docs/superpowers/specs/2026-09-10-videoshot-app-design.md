@@ -20,7 +20,7 @@
 | 資料 | D1 ＋ R2（伺服器） | **本機 SQLite ＋ 檔案**，沒有自有後端 |
 | 認證 | Cloudflare Access ＋ Google | **不需要登入**；Google 帳號只用於 Drive 備份 |
 | 跨裝置 | 資料在伺服器，天然同步 | **Google Drive 整包備份／還原**（換機與災難復原） |
-| 手動補圖 | 使用者自己截圖、再從相簿選 | **app 內一鍵截圖**（POC 通過時），相簿選圖為退路 |
+| 手動補圖 | 使用者自己截圖、再從相簿選 | **app 內一鍵截圖**（相簿選圖原為退路，2026-12-16 拿掉） |
 | 縮圖來源 | storyboard 經 Worker 代理 | storyboard **由 app 直接下載**（原生 app 不受 CORS 限制） |
 | 文字查詢 | Gemini（伺服器持有金鑰） | **使用者自帶 Gemini 金鑰**，沒有則退回規則式解析 |
 
@@ -258,7 +258,7 @@ Android app（Kotlin ＋ Jetpack Compose）
 │   ├─ ui/          首頁・查詢・取圖精靈・相簿・原片播放・帳號・Lightbox・剪輯（`ui/clip/`：剪輯頁、選方向、選素材）（Compose）
 │   ├─ youtube/     OkHttp 抓 watch page 與 sheet；**解析與失敗分類在 :core/youtube**（純邏輯，JVM 測試）
 │   ├─ thumbs/      下載 sheet → 裁切 → WebP 編碼 → 存檔；thumbFor(shot) 單一讀取入口
-│   ├─ capture/     截圖介面：JS canvas 實作／PixelCopy 實作／相簿選圖實作
+│   ├─ capture/     截圖介面：JS canvas 實作
 │   ├─ query/       Gemini 解析器（可選，失敗退回 :core 的規則式解析器；階段 17 起沒有畫面入口）
 │   ├─ backup/      VACUUM INTO → Drive appDataFolder；保留 3 份；還原
 │   ├─ backfill/    還原後的縮圖回填（WorkManager）
@@ -359,7 +359,7 @@ web 版程式碼（`src/`、`tests/`、`static/` 與 SvelteKit／Vite／Playwrig
 |---|---|---|
 | 語言與 UI | Kotlin ＋ Jetpack Compose（Material 3） | 選型理由見附錄 A-12 |
 | applicationId | `com.xenyaa.videoshot`（Kotlin 套件同名；POC 用 `com.xenyaa.videoshot.poc`） | OAuth client 綁定它與簽章憑證，**上線後不可改** |
-| 最低版本 | minSdk 28（Android 9） | 取圖精靈從相簿選圖用的 `ImageDecoder` 從 28 開始；Android 8 太舊，直接不支援（scott，2026-10-28，原本是 26） |
+| 最低版本 | minSdk 28（Android 9） | 當初為取圖精靈從相簿選圖用的 `ImageDecoder` 從 26 升上來（scott，2026-10-28）；相簿選圖 2026-12-16 拿掉後維持 28，不降回 |
 | 非同步 | Kotlin coroutines ＋ Flow | 重運算在 `Dispatchers.Default` |
 | 資料庫 | Room 2.8 ＋ `BundledSQLiteDriver` | 自帶 SQLite 3.50.1，已確認含 FTS5 trigram（第二節第 7 點）；FTS5 表以原生 SQL 在 `RoomDatabase.Callback` 的 `onCreate` 建立（Room 的 `@Fts4` 不支援 FTS5），查詢該表的 DAO 方法要加 `@SkipQueryVerification`；**交易一律用 driver API 的 `useWriterConnection` ＋ `Transactor.withTransaction`**，`room-ktx` 的 `RoomDatabase.withTransaction` 走舊的 `SupportSQLiteOpenHelper` 路徑，設了 `setDriver` 之後不可用 |
 | 依賴注入 | 手動注入（`VideoshotApp` 持有 `AppContainer`，建構子注入） | 單人專案、模組數量不多；不引入額外建置負擔，測試直接 new 假實作。WorkManager 自寫 `WorkerFactory` |
@@ -370,7 +370,6 @@ web 版程式碼（`src/`、`tests/`、`static/` 與 SvelteKit／Vite／Playwrig
 | 金鑰儲存 | Android Keystore ＋ DataStore | Gemini 金鑰加密後存放 |
 | 圖片解碼／編碼 | `BitmapFactory`、`Bitmap.compress(WEBP_LOSSY)` | 平台內建 WebP 編碼器，不引入影像處理套件 |
 | 縮圖顯示 | Coil | 本機檔案與 BLOB 的延遲載入與記憶體快取 |
-| 相簿選圖 | Photo Picker（`PickVisualMedia`） | 截圖失敗時的退路；不需要儲存權限 |
 | 本機媒體 | MediaStore ＋ 執行期權限（`READ_MEDIA_IMAGES`／`READ_MEDIA_VIDEO`／`READ_MEDIA_VISUAL_USER_SELECTED`；Android 12 以下 `READ_EXTERNAL_STORAGE`） | 剪輯選素材用；不用相片挑選器（附錄 A-13：它給的 URI 不能刪除） |
 | 存到手機相簿 | MediaStore（Android 10 起不要權限；9 以下 `WRITE_EXTERNAL_STORAGE`） | 剪輯成品存 `Movies/videoshot/`、Lightbox【截圖】存 `Pictures/videoshot/` |
 | 設定值 | DataStore（Preferences） | 裝置本地，不進備份 |
@@ -415,7 +414,7 @@ shot ── 使用者從影片挑出的單一畫面（本系統的第一級公�
   ├─ id              自動遞增整數（PK）
   ├─ video_id        → video.id
   ├─ at_sec          ★ 這張圖在影片的第幾秒（唯一的時間軸欄位）
-  ├─ source          'storyboard'（storyboard 裁出）| 'manual'（截圖或相簿選圖）
+  ├─ source          'storyboard'（storyboard 裁出）| 'manual'（截圖；2026-12-16 前也可能是相簿選圖，資料上分不出來）
   ├─ frame_index     storyboard 的第幾格，用於去重；manual 為 null
   ├─ sb_level        storyboard 圖所用的層級（3 或降級時的 2/1）；manual 為 null
   ├─ event_date      ★ 事件發生日期，首頁年月分組的依據；預設 = video.published_at，可改
@@ -809,7 +808,7 @@ flowchart LR
     E -->|是| F["照比例縮到長邊 320 的 WebP<br/>存 drafts/…/manual/"]
     F --> G["以已勾選狀態插入縮圖牆<br/>帶「截圖」小標記"]
     G --> H["播放器繼續播放"]
-    E -->|否| X["「這一格截不到」<br/>【從相簿選】"]
+    E -->|否| X["「這一格截不到」<br/>換一格或稍後再截"]
 ```
 
 - 圖與秒數在同一瞬間取得（先暫停），因此**不提供 ±1 秒微調** —— 一調就對不上了。
@@ -819,15 +818,14 @@ flowchart LR
     **標準差這一項不能省略** —— 實測真黑畫面的亮度平均是 3.0（標準差 2.1），
     而電影的深色開場（黑底白字）平均只有 2.2（標準差 13.7），**比黑畫面還暗**。只看平均會把有效畫面誤判掉。
   - **廣告播放中**：偵測得到時停用【截圖】並說明原因。⏳ POC 八支影片都沒觸發過廣告，`.ad-showing` 這個選擇器在 app 的 WebView 裡**尚未驗證有效**（第十二節）；實作時必須有不依賴它的退路，偵測不到也不能擋住流程。
-- **相簿選圖（退路）**：時間點取播放器當下秒數，**可 ±1 秒微調**（因為秒數不是從圖來的）。
-  選到的圖同樣照比例縮到長邊 320 的 WebP。POC 判定截圖不可行時，【截圖】按鈕直接換成【從相簿選】，並說明「系統無法從播放器截圖，請提供你自己的截圖」。
+- **不提供相簿選圖**（2026-12-16 scott 拿掉）：原本是截不到時的退路，可 ±1 秒微調。剪輯已經能把相簿的照片合成影片，
+  取圖只收影片畫面。拿掉前存進來的相簿圖照舊顯示、照舊備份；草稿的 `fromGallery` 欄位只為了讀得回舊草稿而留著。
 - `capture` 介面的實作為 **JS canvas**（第二節第 5 點、第十二節）。`toDataURL` 成功但解不出 bitmap 時，比照黑畫面走失敗路徑。
-- **移除手動圖**（2026-10-18）：截圖格與相簿補圖格的**右上角有 ✕**（storyboard 格沒有），點了就從縮圖牆拿掉，
-  底部列正上方出「已移除截圖 MM:SS【復原】」（相簿來的寫「補圖」），**不另外確認**。
+- **移除手動圖**（2026-10-18）：截圖格的**右上角有 ✕**（storyboard 格沒有），點了就從縮圖牆拿掉，
+  底部列正上方出「已移除截圖 MM:SS【復原】」，**不另外確認**。
   檔案在提示消失（逾時、被下一則蓋掉、離開精靈）之後才刪，所以【復原】放得回原位、原勾選。
-  ✕ 的實際尺寸跟 ±1 秒鈕一樣避開格子中央，點中央仍是勾選。
+  ✕ 的實際尺寸（24×22dp）避開格子中央，點中央仍是勾選。
 - **剛截完的反悔**：截圖成功時出「已截圖 MM:SS【復原】」，按【復原】就丟掉那張（檔案直接刪）。
-  相簿選圖是使用者明確挑的，不出這則提示。
 - 移除後再截新的一張，格號照樣往上加、不重用被移除的格號 —— 否則【復原】會讓牆上兩格同號。
 
 ### 第三步：定義圖資
@@ -1585,7 +1583,7 @@ WorkManager 一次性作業鏈，約束「有網路（預設不計費網路）�
 → 第五節「廣告播放中停用【截圖】」是一個**未驗證的假設**。實作時必須有不依賴它的退路：
 以黑畫面判定 ＋ 使用者自行判斷「這格截不對」為主，`.ad-showing` 只當加分項，偵測不到也不能擋住流程。
 
-POC 的結論**不承諾所有影片、所有播放情境 100% 可截**；截圖失敗時的退路（相簿選圖）永遠存在。
+POC 的結論**不承諾所有影片、所有播放情境 100% 可截**；截不到的那一格只能換一格或稍後再截（相簿選圖的退路 2026-12-16 拿掉）。
 
 ---
 
@@ -1627,7 +1625,7 @@ POC 的結論**不承諾所有影片、所有播放情境 100% 可截**；截圖
 4. 【全選】→ 已選數 = 總數（不含已收藏的）
 5. 進場即收斂：狀態列文案正確；【顯示全部】／【重新過濾】可來回切
 6. 過濾強度高／中／低 → 隱藏張數依序遞減；切換強度是對原始格數重算。**隱藏 0 張是合法結果**（剪接快的影片沒有冗餘），此時不顯示【顯示全部】
-7. 【截圖】→ 產生 `source='manual'` 的 shot，`at_sec` = 播放器當下秒數；假播放器回黑畫面 → 提示並提供【從相簿選】
+7. 【截圖】→ 產生 `source='manual'` 的 shot，`at_sec` = 播放器當下秒數；假播放器回黑畫面 → 提示「這一格截不到」，不提供從相簿選
 8. 第三步勾 8 張設地點 → 只有那 8 張變；再勾另外 10 張設另一個地點 → 前 8 張不受影響
 9. 沒動過的欄位不被覆蓋 —— 全選後只設標籤，各張的地點與描述維持原值；打開選擇器沒動就按【確定】，什麼都不變
 10. 只勾 1 張 → 選擇器帶出該張現有的值；長按縮圖 → 浮窗列出該張的時間、地點、標籤、描述
@@ -1711,7 +1709,7 @@ OAuth client 綁定 APK 的簽章憑證，**debug 與 release 用不同的憑證
 | 桌機版面 | ❌ | 手機優先 |
 | Chrome 擴充功能 | 未排入 | 已預留彈性，見第十八節；動工前須先決定定位與同步模型 |
 | 從 YouTube app 分享接收 | v2 | v1 收斂為單一入口。原生 app 以 Android intent 實作成本很低，v2 優先考慮；行為應為直接跳進精靈第二步 |
-| 直接匯入手機照片成為收藏（不經過 YouTube） | ❌ | 圖庫的每一張都對應一支 YouTube 影片的某一秒；自己的照片走剪輯 → 上傳 → 取圖（第十九節）。相簿選圖是例外，因為它綁定影片時間點 |
+| 直接匯入手機照片成為收藏（不經過 YouTube） | ❌ | 圖庫的每一張都對應一支 YouTube 影片的某一秒；自己的照片走剪輯 → 上傳 → 取圖（第十九節）。相簿選圖原本是例外，2026-12-16 已拿掉 |
 | 剪輯的配樂、轉場、文字、濾鏡、調色 | 未排入 | 剪輯只為了產生一支可以取圖的影片（第十九節「定位」） |
 | 剪輯的拖曳調整片段順序 | v2（scott 確定要） | 第一版只依拍攝時間自動排列 |
 | 剪輯的照片長度調整、時間軸縮放 | 未排入 | 第一版用分割＋刪除代替 |

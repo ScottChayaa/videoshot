@@ -647,7 +647,7 @@ class Step2StoreTest {
         advanceUntilIdle()
         // 第 4 格的檔案不見了，呼叫端只交得出第 5 格
         s.restoreFromDraft(
-            manual = listOf(ManualCell(5, 20.0, File("/tmp/b.webp"), fromGallery = true)),
+            manual = listOf(ManualCell(5, 20.0, File("/tmp/b.webp"))),
             selected = setOf(1, 4, 5),
         )
         assertEquals(setOf(1, 5), s.state.value.selected)
@@ -660,7 +660,7 @@ class Step2StoreTest {
         val s = store(FakeFrameSource.of(frameCount = 4), scope = this)
         advanceUntilIdle()
         s.restoreFromDraft(
-            manual = listOf(ManualCell(5, 20.0, File("/tmp/b.webp"), fromGallery = true)),
+            manual = listOf(ManualCell(5, 20.0, File("/tmp/b.webp"))),
             selected = setOf(5),
         )
         assertEquals(6, s.addManual(atSec = 30.0, file = File("/tmp/c.webp")))

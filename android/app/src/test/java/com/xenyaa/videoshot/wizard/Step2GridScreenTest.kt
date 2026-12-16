@@ -245,7 +245,7 @@ class Step2GridScreenTest {
         val base = Step2State(plan = source.plan, converging = false)
         show(
             base.copy(
-                manual = listOf(ManualCell(base.plan.frameCount, 15.0, java.io.File("/tmp/a.webp"), fromGallery = false)),
+                manual = listOf(ManualCell(base.plan.frameCount, 15.0, java.io.File("/tmp/a.webp"))),
                 ready = base.ready + base.plan.frameCount,
                 selected = base.selected + base.plan.frameCount,
                 kept = emptyList(),
@@ -262,17 +262,17 @@ class Step2GridScreenTest {
     fun 手動格右上角有移除鈕_按了回報那一格() {
         val base = Step2State(plan = source.plan, converging = false)
         val shot = base.plan.frameCount
-        val gallery = shot + 1
+        val other = shot + 1
         var removed: Int? = null
         compose.setContent {
             VideoshotTheme {
                 Step2GridScreen(
                     state = base.copy(
                         manual = listOf(
-                            ManualCell(shot, 15.0, java.io.File("/tmp/a.webp"), fromGallery = false),
-                            ManualCell(gallery, 25.0, java.io.File("/tmp/b.webp"), fromGallery = true),
+                            ManualCell(shot, 15.0, java.io.File("/tmp/a.webp")),
+                            ManualCell(other, 25.0, java.io.File("/tmp/b.webp")),
                         ),
-                        ready = setOf(shot, gallery),
+                        ready = setOf(shot, other),
                         kept = emptyList(),
                     ),
                     bitmapFor = { null }, haptics = FakeHaptics(),
@@ -282,8 +282,7 @@ class Step2GridScreenTest {
                 )
             }
         }
-        compose.onNodeWithContentDescription("移除這張補圖").assertIsDisplayed()
-        compose.onNodeWithContentDescription("移除這張截圖").performClick()
+        compose.onAllNodesWithContentDescription("移除這張截圖")[0].performClick()
         assertEquals(shot, removed)
     }
 
@@ -308,7 +307,7 @@ class Step2GridScreenTest {
         val cell = base.plan.frameCount
         show(
             base.copy(
-                manual = listOf(ManualCell(cell, 5.0, java.io.File("/tmp/a.webp"), fromGallery = false)),
+                manual = listOf(ManualCell(cell, 5.0, java.io.File("/tmp/a.webp"))),
                 ready = base.ready + cell,
                 kept = emptyList(),
             ),
@@ -346,7 +345,7 @@ class Step2GridScreenTest {
         val base = Step2State(plan = source.plan, converging = false)
         show(
             base.copy(
-                manual = listOf(ManualCell(base.plan.frameCount, 15.0, java.io.File("/tmp/a.webp"), fromGallery = false)),
+                manual = listOf(ManualCell(base.plan.frameCount, 15.0, java.io.File("/tmp/a.webp"))),
                 ready = base.ready + base.plan.frameCount,
             ),
         )

@@ -70,7 +70,8 @@ data class DraftManual(
     val cell: Int,
     val atSec: Double,
     val fileName: String,
-    val fromGallery: Boolean,
+    /** 舊版的相簿補圖旗標（2026-12-16 拿掉相簿選圖）。只為了讀得回舊草稿而留著，新草稿一律 false */
+    val fromGallery: Boolean = false,
 )
 
 @Serializable
