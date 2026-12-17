@@ -33,7 +33,7 @@ class BackfillWorkerTest {
         val delays = mutableListOf<Long>()
         val factory = BackfillWorkerFactory(
             runBatch = { BackfillRunResult.Paused(until) },
-            schedule = { _, _, delaySec -> delays += delaySec },
+            schedule = { _, delaySec -> delays += delaySec },
         )
         val worker = TestListenableWorkerBuilder<BackfillWorker>(context).setWorkerFactory(factory).build()
 

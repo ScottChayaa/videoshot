@@ -582,7 +582,6 @@ app 的程式碼（Kotlin）綁定平台，但**資料格式不綁定**。以下
 | 項目 | 存放 |
 |---|---|
 | 過濾相似強度（高／中／低） | DataStore |
-| 回填是否允許行動網路（單次授權，見第十一節） | 不存，每次詢問 |
 | 上次變更時間、上次備份時間 | DataStore |
 | Gemini 金鑰 | 以 Android Keystore 的金鑰加密後存 DataStore |
 | 背景補圖的冷卻：停到幾點、連續停下幾次（小圖回填與 720p 共用） | DataStore |
@@ -1703,7 +1702,7 @@ flowchart TD
 ### 流量與網路
 
 - watch page 經 gzip **實測 250～315 KB／支**（2026-09-13，六支影片），加上所需的少數 sheet；500 支影片約 150 MB。
-- **預設只在 Wi-Fi 下回填**。進度卡片上有【用行動網路繼續】—— 單次授權，下次再問。
+- **有網路就補**，Wi-Fi 與行動網路都算（scott 2026-12-17，取代原本只在 Wi-Fi 下補、【用行動網路繼續】單次授權）：自動補的只有最新 1,000 張，舊月份捲到才補畫面上的，一屏約 5～10 支、1.5～3 MB
 - **P-3 已否決**：`youtubei/v1/player`（`WEB` client ＋ watch page 取得的 `clientVersion`／`INNERTUBE_API_KEY`）
   只要約 4 KB（watch page 的 1/75）且 metadata 完整，但回應 `playabilityStatus=UNPLAYABLE` 且**不含 `storyboards`**（五支影片一致）。
   回填只能走 watch page，流量無法靠這條路省下來 —— 必須靠節流與退避。

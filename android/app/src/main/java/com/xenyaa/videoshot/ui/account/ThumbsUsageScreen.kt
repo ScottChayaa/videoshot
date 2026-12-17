@@ -55,7 +55,6 @@ fun ThumbsUsageScreen(
     onBack: () -> Unit,
     onRetryLost: () -> Unit,
     onDeleteLost: () -> Unit,
-    onContinueOnMobileData: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmingDelete by remember { mutableStateOf(false) }
@@ -107,13 +106,6 @@ fun ThumbsUsageScreen(
                             color = AppTheme.colors.text,
                         )
                         BackfillBar(backfillProgress.done, backfillProgress.total)
-                        // 規格第四節：回填預設只在 Wi-Fi 下跑，要用行動網路得使用者每次明確同意。
-                        VsButton(
-                            text = "用行動網路繼續",
-                            onClick = onContinueOnMobileData,
-                            modifier = Modifier.fillMaxWidth(),
-                            variant = ButtonVariant.Secondary,
-                        )
                     }
                 }
             }

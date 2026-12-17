@@ -1244,7 +1244,6 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                                             accountVm.reload()
                                         }
                                     },
-                                    onContinueOnMobileData = accountVm::continueBackfillOnMobileData,
                                 )
                             }
                             AccountSection.CAPTURE -> CaptureSettingScreen(

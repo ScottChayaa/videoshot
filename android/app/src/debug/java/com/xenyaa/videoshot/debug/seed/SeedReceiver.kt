@@ -27,8 +27,7 @@ class SeedReceiver : BroadcastReceiver() {
                 val plan = SeedPlanner.plan(Json.decodeFromString<SeedFile>(text), System.currentTimeMillis() / 1000)
                 val container = (app as VideoshotApp).container
                 val r = SeedImporter(container.libraryRepo, container.shotDeleter::deleteVideo).import(plan)
-                // 假資料要立刻看到縮圖，不等 Wi-Fi
-                scheduleBackfill(app, allowMobileData = true, replace = true)
+                scheduleBackfill(app, replace = true)
                 Log.i("VsSeed", "done shots=${r.shots} folders=${r.folders}")
             } catch (e: Exception) {
                 Log.e("VsSeed", "failed", e)

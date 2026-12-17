@@ -155,10 +155,6 @@ class AccountViewModel(
         refreshBackfillProgress()
     }
 
-    fun continueBackfillOnMobileData() = launchBackfillActionGuarded {
-        deps.continueBackfillOnMobileData()
-    }
-
     private fun launchBackfillActionGuarded(block: suspend () -> Unit): Job {
         _state.value = _state.value.copy(backfillActionError = null)
         return viewModelScope.launch {

@@ -168,8 +168,6 @@ class AccountViewModelTest {
             if (failNextDeleteLostThumbs) throw RuntimeException("刪除失敗")
         }
 
-        var continueBackfillOnMobileDataCalled = false
-        override suspend fun continueBackfillOnMobileData() { continueBackfillOnMobileDataCalled = true }
     }
 
     private fun vm(deps: AccountDeps = FakeDeps()) = AccountViewModel(deps, today = { "2026-03-14" })
@@ -543,18 +541,6 @@ class AccountViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertEquals("操作失敗，請再試一次", viewModel.state.value.backfillActionError)
-    }
-
-    @Test
-    fun 用行動網路繼續呼叫deps() = runTest {
-        val deps = FakeDeps()
-        val viewModel = vm(deps)
-        dispatcher.scheduler.advanceUntilIdle()
-
-        viewModel.continueBackfillOnMobileData()
-        dispatcher.scheduler.advanceUntilIdle()
-
-        assertTrue(deps.continueBackfillOnMobileDataCalled)
     }
 
     @Test

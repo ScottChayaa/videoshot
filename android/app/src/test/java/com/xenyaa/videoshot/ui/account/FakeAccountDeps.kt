@@ -54,5 +54,4 @@ open class FakeAccountDeps : AccountDeps {
     override suspend fun backfillProgress(): BackfillProgress = BackfillProgress(0, 0, 0)
     override suspend fun retryLostThumbs() = Unit
     override suspend fun deleteLostThumbs() = Unit
-    override suspend fun continueBackfillOnMobileData() = Unit
 }

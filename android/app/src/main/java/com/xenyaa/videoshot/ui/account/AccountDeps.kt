@@ -71,6 +71,4 @@ interface AccountDeps {
     /** 【刪除這些收藏】：刪掉全部 lost 對應的 shot。 */
     suspend fun deleteLostThumbs()
 
-    /** 【用行動網路繼續】：這次允許用行動網路,不持久化（規格第四節）。 */
-    suspend fun continueBackfillOnMobileData()
 }
