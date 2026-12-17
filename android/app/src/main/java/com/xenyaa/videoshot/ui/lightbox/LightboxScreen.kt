@@ -72,18 +72,9 @@ import com.xenyaa.videoshot.ui.theme.AppTheme
 import com.xenyaa.videoshot.ui.theme.focusRing
 import com.xenyaa.videoshot.ui.thumb.ThumbImage
 import com.xenyaa.videoshot.ui.thumb.ThumbLoader
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.draw.alpha
-import com.xenyaa.videoshot.player.ClipPlayer
 import kotlinx.coroutines.launch
-import com.xenyaa.videoshot.player.ClipPlayerSurface
-import com.xenyaa.videoshot.player.ClipSource
-import com.xenyaa.videoshot.player.ClipTarget
-import com.xenyaa.videoshot.player.LightboxClipController
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.composed
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -107,18 +98,6 @@ data class LightboxActions(
     /** 改一個欄位：長按日期／地點、底部【標籤】【描述】各開自己的抽屜（2026-11-14 拿掉【詳細資料】）。 */
     val onEdit: (ShotRow, DetailField) -> Unit = { _, _ -> },
     val onDelete: (ShotRow) -> Unit = {},
-)
-
-/**
- * Lightbox 影片定格要的東西（規格第六節「影片定格」）。不給（null）就一直是縮圖。
- *
- * @param source 抓 watch page 換成 [ClipSource]，拿不到回 null（`AppRoot` 經由 `youtube` 模組接）
- * @param surface 放影片的那一層；正式版是 WebView，測試換成直接給 `FakeClipPlayer`
- */
-class LightboxClipDeps(
-    val source: suspend (videoId: String) -> ClipSource?,
-    val surface: @Composable (alpha: Float, onPlayer: (ClipPlayer?) -> Unit, modifier: Modifier) -> Unit =
-        { alpha, onPlayer, modifier -> ClipPlayerSurface(alpha, onPlayer, modifier) },
 )
 
 /**
@@ -153,8 +132,6 @@ fun LightboxScreen(
     tagsOf: suspend (ShotRow) -> List<String> = { emptyList() },
     /** 就地編輯存檔後遞增：標籤改了但 [ShotRow] 不含標籤、比不出差異，靠它重讀標籤列。 */
     tagsRefreshKey: Int = 0,
-    /** 影片定格；null＝一直是縮圖。 */
-    clip: LightboxClipDeps? = null,
 ) {
     if (items.isEmpty()) {
         // 刪到最後一張時會走到這裡（案例 17）
@@ -167,25 +144,7 @@ fun LightboxScreen(
         pageCount = { items.size },
     )
 
-    // ── 影片定格（規格第六節「影片定格」）──
     val clipScope = rememberCoroutineScope()
-    val controller = clip?.let { deps ->
-        remember(deps) { LightboxClipController(clipScope, deps.source) }
-    }
-    val currentItems by rememberUpdatedState(items)
-
-    if (controller != null) {
-        // 手指一開始拖就換回縮圖；停下來（含滑回同一張、目前這張被刪掉換成別張）就重新預載。
-        // 拖的時候送 null，所以「A → 拖 → A」也會再送一次 A
-        LaunchedEffect(pager, controller) {
-            snapshotFlow {
-                if (pager.isScrollInProgress) null
-                else currentItems.getOrNull(pager.currentPage)?.let { ClipTarget(it.id, it.videoId, it.atSec) }
-            }.collect { target ->
-                if (target == null) controller.onDragStart() else controller.onSettled(target)
-            }
-        }
-    }
 
     LaunchedEffect(pager, items.size) {
         snapshotFlow { pager.currentPage }.collect { page ->
@@ -200,8 +159,6 @@ fun LightboxScreen(
     var menuOpen by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     var confirmingDelete by remember { mutableStateOf(false) }
-    // controller 是不是 null 由 clip 參數決定，同一個 Lightbox 裡不會變
-    val showingId: Long? = controller?.showing?.collectAsState()?.value
     val iconShape = RoundedCornerShape(AppTheme.radii.sm)
     val flight = remember { CaptureFlight() }
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -298,17 +255,6 @@ fun LightboxScreen(
                 Modifier.weight(1f).fillMaxWidth().padding(top = AppTheme.spacing.s4)
                     .onGloballyPositioned { flight.area = it.boundsInRoot() },
             ) {
-                // 影片層在 pager 下面：pager 疊在上面照常接上下滑；影片要出來時把目前這頁的縮圖淡掉露出它。
-                // 一個 Lightbox 只有這一個 WebView（每頁各一個的話 2～3 個同時在載 YouTube）
-                if (clip != null && controller != null) {
-                    val videoAlpha by animateFloatAsState(
-                        if (showingId != null) 1f else 0f,
-                        // 換回縮圖要立刻，淡入才慢慢來
-                        animationSpec = tween(if (showingId != null) CLIP_FADE_MS else 0),
-                        label = "clipVideoAlpha",
-                    )
-                    clip.surface(videoAlpha, { controller.attach(it) }, Modifier.matchParentSize())
-                }
                 // 上下滑換張（2026-10-15 由左右滑改成上下滑）：往上滑＝下一張
                 VerticalPager(
                     state = pager,
@@ -317,12 +263,6 @@ fun LightboxScreen(
                         .semantics { contentDescription = "收藏的大圖" },
                 ) { page ->
                     val pageShot = items[page]
-                    val showingThis = showingId == pageShot.id
-                    val thumbAlpha by animateFloatAsState(
-                        if (showingThis) 0f else 1f,
-                        animationSpec = tween(if (showingThis) CLIP_FADE_MS else 0),
-                        label = "clipThumbAlpha",
-                    )
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         ThumbImage(
                             shot = pageShot,
@@ -332,7 +272,6 @@ fun LightboxScreen(
                             showTimeOnPlaceholder = false,
                             // 照圖本身的寬高比完整顯示：直式影片（Shorts）的圖是直的，裁成 16:9 會只剩中間一條
                             fitImageAspect = true,
-                            modifier = Modifier.alpha(thumbAlpha),
                         )
                     }
                 }
@@ -377,7 +316,7 @@ fun LightboxScreen(
                             capturing = true
                             clipScope.launch {
                                 try {
-                                    capture(shot, showingId == shot.id, controller, flight, actions) {
+                                    capture(shot, flight, actions) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     }
                                 } finally {
@@ -416,29 +355,23 @@ fun LightboxScreen(
             )
         }
 
-        CaptureCoverOverlay(flight, origin, Modifier.matchParentSize())
         CaptureFlightOverlay(flight, origin, Modifier.matchParentSize())
     }
 }
 
 /**
- * 【截圖】：影片畫面已經出來就先震一下，截到圖後閃快門、飛進按鈕，同時存相簿；存成功鈕上換成勾勾。
- * 還是縮圖時不震不飛，交給 [LightboxActions.onCapture] 跳提示。
+ * 【截圖】：截到圖就震一下、閃快門、飛進按鈕，同時存相簿；存成功鈕上換成勾勾。
+ * 截不到時不震不飛，交給 [LightboxActions.onCapture] 跳提示。
+ * ⏳ 影片定格拿掉了（階段 26），截圖工作接上之前一律截不到
  */
 private suspend fun capture(
     shot: ShotRow,
-    showingVideo: Boolean,
-    controller: LightboxClipController?,
     flight: CaptureFlight,
     actions: LightboxActions,
     feedback: () -> Unit,
 ) = coroutineScope {
-    if (showingVideo) feedback()
-    val jpeg = try {
-        controller?.capture(shot.id, onSwitching = flight::coverWith)
-    } finally {
-        flight.uncover()
-    }
+    val jpeg: ByteArray? = null
+    if (jpeg != null) feedback()
     val fly = jpeg?.let {
         launch {
             val image = withContext(Dispatchers.Default) {
@@ -491,9 +424,6 @@ private fun Modifier.onLongPress(label: String, action: () -> Unit): Modifier = 
 
 /** 標籤列的最小高度：迷你小膠囊一列的高度，沒有標籤時也佔住這一列。 */
 private val TAG_ROW_MIN_HEIGHT = 28.dp
-
-/** 縮圖換成影片的淡入時間（規格第六節「自動播放片段」：約 0.2 秒）。 */
-private const val CLIP_FADE_MS = 200
 
 /**
  * Lightbox 專用的小膠囊：白色 12% 半透明底、無框、白字，跟底部的圖示鈕同一種材質（2026-10-12）。
