@@ -2,7 +2,6 @@ package com.xenyaa.videoshot.data
 
 import com.xenyaa.videoshot.data.repo.CacheRepo
 import com.xenyaa.videoshot.data.repo.LibraryRepo
-import com.xenyaa.videoshot.thumbs.ThumbKey
 import com.xenyaa.videoshot.thumbs.Thumbs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -26,8 +25,6 @@ class ShotDeleter(
 ) {
     suspend fun delete(shotId: Long): Unit = withContext(io) {
         val shot = library.shotById(shotId) ?: return@withContext
-        val level = shot.sbLevel
-        val frameIndex = shot.frameIndex
 
         // shot_tag／shot_folder 由外鍵連動，shot_fts 由觸發器連動；
         // 最後一張時 repo 會順帶刪掉 video 列（規格第六節）
@@ -43,9 +40,8 @@ class ShotDeleter(
                 thumbs.deleteVideo(shot.videoId)
                 cache.forgetVideoThumbs(shot.videoId)
             } else {
-                // 頂著用的那一格不刪：可能是別張照片自己的檔，留著的等整支刪光時一起刪
+                // storyboard 格不刪：可能正被別張照片頂著用（截圖、或層級換過的照片），留著的等整支刪光時一起刪
                 if (shot.source == "manual") thumbs.deleteManual(shot.videoId, shotId)
-                else if (level != null && frameIndex != null) thumbs.delete(ThumbKey(shot.videoId, level, frameIndex))
                 cache.forgetThumb(shotId)
             }
         }

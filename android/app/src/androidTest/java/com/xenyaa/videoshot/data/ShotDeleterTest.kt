@@ -84,14 +84,21 @@ class ShotDeleterTest {
         assertEquals(1, libraryDb.tagDao().linkCountOfShot(ids[1]))
     }
 
+    /** 那一格可能正被別張照片頂著用（截圖、或層級換過的照片），單張刪不刪 L 檔，整支刪光才連目錄一起刪 */
     @Test
-    fun 縮圖檔一起刪() = runTest {
-        val ids = library.commitPicks(video, listOf(pick(0), pick(1)))
-        val kept = writeThumb(1)
-        val gone = writeThumb(0)
+    fun 刪一張時別張頂著用的縮圖格留著() = runTest {
+        val manual = NewShot(
+            atSec = 0.5, source = "manual", frameIndex = null, sbLevel = null,
+            eventDate = "2026-02-02", place = null, description = null,
+        )
+        val ids = library.commitPicks(video, listOf(pick(0), pick(1), manual))
+        val borrowed = writeThumb(0)
+        cache.putThumbStates(listOf(ThumbStateEntity(ids[2], "v1", 3, 0, "ok", 0, 0L, null)))
+
         deleter.delete(ids[0])
-        assertFalse("刪掉那一張的縮圖檔要消失", gone.exists())
-        assertTrue("別張的縮圖檔不能被波及", kept.exists())
+
+        assertTrue("截圖正頂著用這一格，不能刪", borrowed.exists())
+        assertEquals("ok", cache.thumbState(ids[2])?.state)
     }
 
     /** 不清 thumb_state 的話，回填作業會把剛刪掉的那一格又抓回來。 */
