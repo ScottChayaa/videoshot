@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.backfill
 
+import com.xenyaa.videoshot.core.backfill.BackfillPolicy
 import com.xenyaa.videoshot.core.storyboard.Storyboard
 import com.xenyaa.videoshot.core.youtube.FetchResult
 import com.xenyaa.videoshot.core.youtube.VideoMeta
@@ -48,6 +49,15 @@ private open class ShotsLibrary(private val shots: List<ShotRow>) : FakeLibraryR
     override suspend fun shotById(id: Long) = shots.firstOrNull { it.id == id }
 }
 
+/** 記下被擋了幾次、歸零幾次；被擋一次停一小時 */
+private class FakeCooldown(var untilSec: Long = 0L) : YoutubeCooldown {
+    var stops = 0
+    var resets = 0
+    override suspend fun until() = untilSec
+    override suspend fun stop(nowSec: Long): Long { stops++; untilSec = nowSec + 3_600; return untilSec }
+    override suspend fun reset() { resets++ }
+}
+
 class BackfillManagerTest {
 
     private lateinit var library: FakeLibraryRepo
@@ -64,6 +74,7 @@ class BackfillManagerTest {
     private var videosDone = 0
     private val priority = BackfillPriority()
     private val fetched = mutableListOf<String>()
+    private val cooldown = FakeCooldown()
 
     private fun manager(videoGapMs: Long = 0L, autoLimit: Int = 1_000, videosPerRun: Int = 50) = BackfillManager(
         libraryRepo = library,
@@ -85,6 +96,7 @@ class BackfillManagerTest {
         priority = priority,
         autoLimit = autoLimit,
         videosPerRun = videosPerRun,
+        cooldown = cooldown,
     )
 
     private fun okPage() =
@@ -275,7 +287,18 @@ class BackfillManagerTest {
     }
 
     @Test
-    fun 遇到429整批暫停不繼續處理下一支影片() = runTest {
+    fun 冷卻中回暫停並帶停到幾點() = runTest {
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        cooldown.untilSec = now + 600
+
+        assertEquals(BackfillRunResult.Paused(now + 600), manager().runBatch())
+        assertEquals(emptyList<String>(), fetched)
+    }
+
+    @Test
+    fun 被擋住時停下並記一次() = runTest {
         library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3), shotRow(101, "v2", 0, 3)))
         cache = FakeCacheRepo()
         thumbs = FakeThumbs()
@@ -284,21 +307,64 @@ class BackfillManagerTest {
 
         val result = manager().runBatch()
 
-        assertEquals(BackfillRunResult.Paused, result)
+        assertEquals(BackfillRunResult.Paused(now + 3_600), result)
+        assertEquals(1, cooldown.stops)
         assertEquals(1, calls) // 只打了第一支就暫停，沒有繼續打第二支
         // 兩支影片的 attempts 都不變 —— 不是它們的錯
         assertEquals(0, cache.thumbState(100)!!.attempts)
         assertEquals(0, cache.thumbState(101)!!.attempts)
     }
 
+    /** 可能是被擋（機器人確認頁），也可能只有這支的頁面怪：停下，這支排到後面，冷卻完先補別支 */
     @Test
-    fun 頁面結構解析失敗也視同暫停() = runTest {
+    fun 解析失敗也停並把那支排到後面() = runTest {
         library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
         cache = FakeCacheRepo()
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.PARSE_FAILED, null, null) }
 
-        assertEquals(BackfillRunResult.Paused, manager().runBatch())
+        assertEquals(BackfillRunResult.Paused(now + 3_600), manager().runBatch())
+        assertEquals(1, cooldown.stops)
+        val state = cache.thumbState(100)!!
+        assertEquals(1, state.attempts)
+        assertTrue(state.nextTryAt > now)
+    }
+
+    @Test
+    fun 處理一支時丟例外也停下() = runTest {
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        watchPageAnswer = { throw IllegalStateException("回應怪怪的") }
+
+        assertEquals(BackfillRunResult.Paused(now + 3_600), manager().runBatch())
+        assertEquals(1, cooldown.stops)
+    }
+
+    @Test
+    fun 補完一支就歸零() = runTest {
+        library = ShotsLibrary(listOf(shotRow(1, "v1", 0, 1)))
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        watchPageAnswer = { okPage() }
+
+        manager().runBatch()
+
+        assertEquals("ok", cache.thumbState(1)!!.state)
+        assertEquals(1, cooldown.resets)
+    }
+
+    @Test
+    fun 抓不到網頁不進冷卻() = runTest {
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        watchPageAnswer = { WatchPage(FetchResult.FETCH_FAILED, null, null) }
+
+        manager().runBatch()
+
+        assertEquals(0, cooldown.stops)
+        assertEquals(now + BackfillPolicy.nextTryAt(0, 1), cache.thumbState(100)!!.nextTryAt)
     }
 
     @Test

@@ -68,4 +68,30 @@ class BackfillPriorityTest {
     fun 還沒登記過時沒有畫面日期() {
         assertNull(BackfillPriority().seen().anchor)
     }
+
+    /** 回填停著（補完或冷卻完都不會自己醒）時，捲到舊月份要叫醒；同一支影片只叫一次 */
+    @Test
+    fun 同一支影片第二格出現不再叫醒() {
+        val woke = mutableListOf<String>()
+        val p = BackfillPriority(onNewVideo = { woke += it })
+        p.show(shot(1, "aug", "2026-08-01"))
+        p.show(shot(2, "aug", "2026-08-03"))
+        p.show(shot(1, "aug", "2026-08-01"))
+        assertEquals(listOf("aug"), woke)
+    }
+
+    @Test
+    fun 那支的格子都離開後再出現又叫醒一次() {
+        val woke = mutableListOf<String>()
+        val p = BackfillPriority(onNewVideo = { woke += it })
+        val a = p.show(shot(1, "aug", "2026-08-01"))
+        val b = p.show(shot(2, "aug", "2026-08-03"))
+        a()
+        val c = p.show(shot(3, "aug", "2026-08-05"))
+        assertEquals(listOf("aug"), woke)
+        b()
+        c()
+        p.show(shot(1, "aug", "2026-08-01"))
+        assertEquals(listOf("aug", "aug"), woke)
+    }
 }

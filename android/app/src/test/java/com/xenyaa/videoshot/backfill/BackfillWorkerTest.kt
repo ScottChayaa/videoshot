@@ -6,6 +6,7 @@ import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,22 +25,30 @@ class BackfillWorkerTest {
         assertEquals(ListenableWorker.Result.success(), worker.doWork())
     }
 
+    /** 冷卻由設定裡的時間表決定（規格第十一節），不交給 WorkManager 的退避：停到幾點就延後到幾點再排 */
     @Test
-    fun 遇到暫停回retry() = runTest {
+    fun 暫停時延後重排並回success() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val factory = BackfillWorkerFactory(runBatch = { BackfillRunResult.Paused })
+        val until = System.currentTimeMillis() / 1000 + 3_600
+        val delays = mutableListOf<Long>()
+        val factory = BackfillWorkerFactory(
+            runBatch = { BackfillRunResult.Paused(until) },
+            schedule = { _, _, delaySec -> delays += delaySec },
+        )
         val worker = TestListenableWorkerBuilder<BackfillWorker>(context).setWorkerFactory(factory).build()
 
-        assertEquals(ListenableWorker.Result.retry(), worker.doWork())
+        assertEquals(ListenableWorker.Result.success(), worker.doWork())
+        assertEquals(1, delays.size)
+        assertTrue(delays.single() in 3_590L..3_600L)
     }
 
     @Test
-    fun runBatch丟例外時回retry() = runTest {
+    fun runBatch丟例外時回failure() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val factory = BackfillWorkerFactory(runBatch = { throw IllegalStateException("網路壞了") })
         val worker = TestListenableWorkerBuilder<BackfillWorker>(context).setWorkerFactory(factory).build()
 
-        assertEquals(ListenableWorker.Result.retry(), worker.doWork())
+        assertEquals(ListenableWorker.Result.failure(), worker.doWork())
     }
 
     @Test

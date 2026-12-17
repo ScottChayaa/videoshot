@@ -15,6 +15,7 @@ import com.xenyaa.videoshot.data.repo.model.ShotRow
 import com.xenyaa.videoshot.thumbs.HarvestResult
 import com.xenyaa.videoshot.thumbs.ThumbKey
 import com.xenyaa.videoshot.thumbs.Thumbs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -25,8 +26,8 @@ sealed interface BackfillRunResult {
     /** 目前沒有到期該處理的格子。 */
     data object Idle : BackfillRunResult
 
-    /** 遇到 429 或頁面結構解析失敗（規格第十一節）：整批暫停,呼叫端該回 `Result.retry()` 交給 WorkManager 的退避。 */
-    data object Paused : BackfillRunResult
+    /** 被 YouTube 擋住或冷卻中（規格第十一節）：停到 [untilSec]（epoch 秒），呼叫端延後到那時再排 */
+    data class Paused(val untilSec: Long) : BackfillRunResult
 
     /** 這次處理了一些，[remaining] 代表補到 [BackfillManager] 的上限就停、還有到期的在等（呼叫端據此接著排下一個 work） */
     data class Continued(val remaining: Boolean) : BackfillRunResult
@@ -70,6 +71,8 @@ class BackfillManager(
     private val onVideoDone: () -> Unit = {},
     /** 先補畫面上在等的，再從畫面的日期往舊的補（[pickNextVideo]） */
     private val priority: BackfillPriority = BackfillPriority(),
+    /** 被擋時停多久（存在設定裡，app 被殺也記得） */
+    private val cooldown: YoutubeCooldown,
 ) {
     private fun ownFileExists(shot: ShotRow): Boolean {
         if (shot.source == "manual") return thumbs.manualFileOf(shot.videoId, shot.id).exists()
@@ -109,10 +112,12 @@ class BackfillManager(
 
     /**
      * 一次補一支影片（規格第十一節步驟 2），每支補完重算候選、重挑下一支；補到 [videosPerRun] 支就停。
-     * 影片與影片之間依 [videoGapMs] 節流；遇到 [FetchResult.RATE_LIMITED] 或
-     * [FetchResult.PARSE_FAILED] 立刻停止，不繼續處理下一支影片（規格：「整批暫停」）。
+     * 影片與影片之間依 [videoGapMs] 節流；遇到 [FetchResult.RATE_LIMITED]、[FetchResult.PARSE_FAILED]
+     * 或分不出原因的例外立刻停下、進冷卻（[YoutubeCooldown]），不繼續處理下一支影片（規格：「整批暫停」）。
      */
     suspend fun runBatch(): BackfillRunResult = withContext(io) {
+        val until = cooldown.until()
+        if (until > nowSec()) return@withContext BackfillRunResult.Paused(until)
         var videos = 0
         var touched = false
         while (true) {
@@ -138,16 +143,28 @@ class BackfillManager(
             val videoId = pickNextVideo(byVideo.keys, dateOf, priority.seen())
             val videoEntries = byVideo.getValue(videoId)
 
-            val page = fetchWatchPage(videoId)
-            when (page.result) {
-                FetchResult.RATE_LIMITED, FetchResult.PARSE_FAILED -> return@withContext BackfillRunResult.Paused
-                FetchResult.VIDEO_UNAVAILABLE -> markLost(videoEntries, "video_unavailable")
-                FetchResult.NO_STORYBOARD -> markNoStoryboard(videoId, videoEntries)
-                FetchResult.FETCH_FAILED -> markRetryOrGiveUp(videoEntries)
-                FetchResult.OK -> {
-                    val spec = Storyboard.parse(page.storyboardSpec!!)
-                    if (spec == null) markRetryOrGiveUp(videoEntries) else harvestVideo(videoId, spec, videoEntries)
+            try {
+                val page = fetchWatchPage(videoId)
+                when (page.result) {
+                    FetchResult.RATE_LIMITED -> return@withContext BackfillRunResult.Paused(cooldown.stop(nowSec()))
+                    // 可能是機器人確認頁，也可能只有這支的頁面怪：這支排到後面，冷卻完先補別支
+                    FetchResult.PARSE_FAILED -> {
+                        markRetryOrGiveUp(videoEntries)
+                        return@withContext BackfillRunResult.Paused(cooldown.stop(nowSec()))
+                    }
+                    FetchResult.VIDEO_UNAVAILABLE -> markLost(videoEntries, "video_unavailable")
+                    FetchResult.NO_STORYBOARD -> markNoStoryboard(videoId, videoEntries)
+                    FetchResult.FETCH_FAILED -> markRetryOrGiveUp(videoEntries)
+                    FetchResult.OK -> {
+                        val spec = Storyboard.parse(page.storyboardSpec!!)
+                        if (spec == null) markRetryOrGiveUp(videoEntries)
+                        else if (harvestVideo(videoId, spec, videoEntries)) cooldown.reset()
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@withContext BackfillRunResult.Paused(cooldown.stop(nowSec()))
             }
             onVideoDone()
             videos++
@@ -208,8 +225,11 @@ class BackfillManager(
     /**
      * 一支影片的到期照片：每張算出要抓的那一格（自己的、或頂著的），同一層的一起抓；
      * **抓完以檔案在不在判定**——`SheetHarvester` 對已經存在的檔不回報，那一格可能是別張照片自己的檔
+     *
+     * @return 有沒有至少補好一張
      */
-    private suspend fun harvestVideo(videoId: String, spec: StoryboardSpec, entries: List<ThumbStateEntity>) {
+    private suspend fun harvestVideo(videoId: String, spec: StoryboardSpec, entries: List<ThumbStateEntity>): Boolean {
+        var any = false
         val shotsById = libraryRepo.shotsOfVideo(videoId).associateBy { it.id }
         val targets = entries.associateWith { e ->
             // 照片已經不在的孤兒列（刪除時清 cache 失敗留下的）算不出要抓哪一格，走退避
@@ -222,6 +242,7 @@ class BackfillManager(
             harvest(videoId, spec, level, group.map { it.second.frameIndex }.distinct().sorted())
             val (ok, failed) = group.partition { (_, t) -> thumbs.exists(ThumbKey(videoId, level.level, t.frameIndex)) }
             if (ok.isNotEmpty()) {
+                any = true
                 cacheRepo.putThumbStates(
                     ok.map { (e, t) ->
                         e.copy(sbLevel = level.level, frameIndex = t.frameIndex, state = "ok", attempts = 0, nextTryAt = 0L, lostReason = null)
@@ -230,6 +251,7 @@ class BackfillManager(
             }
             markRetryOrGiveUp(failed.map { it.first })
         }
+        return any
     }
 }
 

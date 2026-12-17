@@ -8,15 +8,20 @@ import com.xenyaa.videoshot.data.repo.model.ShotRow
  * 畫面的日期（[Seen.anchor]）取畫面上等回填格子裡最新的那天；格子都補好、離開畫面後仍記著，
  * 下一支才能接著從這一天往舊的補。
  */
-class BackfillPriority {
+class BackfillPriority(
+    /** 某支影片從「畫面上沒有它在等的格子」變成「有」：回填可能停著（補完、或補到上限），叫醒它 */
+    private val onNewVideo: (videoId: String) -> Unit = {},
+) {
     /** 畫面上在等回填的照片，同一張可能同時有兩格（照片牆與大圖） */
     private val shown = mutableMapOf<Long, Pair<ShotRow, Int>>()
     private var lastAnchor: String? = null
 
     @Synchronized
     fun show(shot: ShotRow): () -> Unit {
+        val isNewVideo = shown.values.none { it.first.videoId == shot.videoId }
         shown[shot.id] = shot to (shown[shot.id]?.second ?: 0) + 1
         lastAnchor = shown.values.maxOf { it.first.eventDate }
+        if (isNewVideo) onNewVideo(shot.videoId)
         var released = false
         return {
             synchronized(this) {
