@@ -22,6 +22,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import java.time.ZoneId
+import com.xenyaa.videoshot.core.backfill.cooldownUntil
+import com.xenyaa.videoshot.backfill.YoutubeCooldown
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -33,7 +37,7 @@ private const val GEMINI_KEYSTORE_ALIAS = "gemini_key_wrap"
  *
  * 實作 [ShellSettings]——`AppRoot` 只認得那個窄介面，測試才不必牽動這裡的 DataStore。
  */
-class AppSettings(context: Context) : ShellSettings {
+class AppSettings(context: Context) : ShellSettings, YoutubeCooldown {
 
     private val store = context.applicationContext.dataStore
 
@@ -197,6 +201,23 @@ class AppSettings(context: Context) : ShellSettings {
         String(cipher.doFinal(ciphertext), Charsets.UTF_8)
     }.getOrNull()
 
+    override suspend fun until(): Long = store.data.first()[COOLDOWN_UNTIL] ?: 0L
+
+    override suspend fun stop(nowSec: Long): Long {
+        var until = 0L
+        store.edit {
+            val count = (it[COOLDOWN_COUNT] ?: 0) + 1
+            until = cooldownUntil(nowSec, count, ZoneId.systemDefault())
+            it[COOLDOWN_COUNT] = count
+            it[COOLDOWN_UNTIL] = until
+        }
+        return until
+    }
+
+    override suspend fun reset() {
+        store.edit { it[COOLDOWN_COUNT] = 0 }
+    }
+
     /**
      * 把所有設定值清空。**只給測試用**——DataStore 是裝置上的真實檔案，
      * 儀器測試跑在同一支手機、同一個已安裝的 app 上，不會像重灌一樣自動歸零，
@@ -219,5 +240,7 @@ class AppSettings(context: Context) : ShellSettings {
         val LINKED_ACCOUNT_NAME = stringPreferencesKey("linked_account_name")
         val LINKED_ACCOUNT_EMAIL = stringPreferencesKey("linked_account_email")
         val RESTORE_DECISION_MADE = booleanPreferencesKey("restore_decision_made")
+        val COOLDOWN_UNTIL = longPreferencesKey("youtube_cooldown_until")
+        val COOLDOWN_COUNT = intPreferencesKey("youtube_cooldown_count")
     }
 }
