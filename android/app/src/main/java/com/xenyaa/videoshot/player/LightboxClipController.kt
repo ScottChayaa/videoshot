@@ -10,9 +10,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** 預載與等畫面出來時讀 [ClipPlayer.status] 的間隔。 */
-const val CLIP_POLL_MS: Long = 100L
-
 /** 預載時秒數落在起點前面超過這麼多，當成 YouTube 自己跳回片頭，再跳一次。 */
 private const val CUE_DRIFT_SEC = 1.0
 

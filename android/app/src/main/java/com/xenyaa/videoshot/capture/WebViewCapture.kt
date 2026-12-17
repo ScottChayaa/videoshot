@@ -3,6 +3,7 @@ package com.xenyaa.videoshot.capture
 import android.graphics.Bitmap
 import android.util.Base64
 import com.xenyaa.videoshot.core.capture.isBlackFrame
+import com.xenyaa.videoshot.core.hd.pickHdQuality
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -17,7 +18,7 @@ import org.json.JSONObject
  * `toDataURL` 在影片還沒載入（`videoWidth=0`）時會回 `"data:,"` 而**不拋例外**，
  * 所以這裡先擋掉 `videoWidth` 是 0 的情形；解不出 bitmap 的情形由 [WebViewCapture] 再擋一次。
  */
-internal const val CAPTURE_JS = """
+const val CAPTURE_JS = """
 (function(){
   var v = document.querySelector('video');
   if (!v || !v.videoWidth) return JSON.stringify({ok:false, reason:'not-ready'});
@@ -111,6 +112,20 @@ suspend fun captureMaxQualityJpeg(
 }
 
 /**
+ * 把畫質固定在短邊不超過 720 的最高一級（720p 大圖，規格第七節「截圖工作」），等那一格換好，
+ * 最多 [MAX_QUALITY_WAIT_MS]；不靠 YouTube 照播放器大小自己挑。拿不到畫質清單就照當下的
+ */
+suspend fun limitQualityTo720(eval: suspend (String) -> String) {
+    val levels = eval(HD_LEVELS_JS).trim().removeSurrounding("\"").split(',').filter { it.isNotBlank() }
+    val q = pickHdQuality(levels) ?: return
+    if (eval(fixQualityJs(q)).contains("switching")) {
+        withTimeoutOrNull(MAX_QUALITY_WAIT_MS) {
+            while (!eval(MAX_QUALITY_READY_JS).contains("1")) delay(100)
+        }
+    }
+}
+
+/**
  * [CAPTURE_JS] 的回應取出原尺寸 JPEG（Lightbox【截圖】存到手機相簿用，規格第六節）；截不到回 null。
  * 不縮圖、不判黑畫面——Lightbox 只在影片畫面已經停在那一格時才截。
  */
@@ -181,3 +196,26 @@ internal const val MAX_QUALITY_READY_JS = """
   return ok ? '1' : '0';
 })()
 """
+
+/** 這支影片有的畫質，逗號隔開；拿不到播放器回空字串 */
+internal const val HD_LEVELS_JS =
+    "(function(){var p = $YT_PLAYER; if (!p || !p.getAvailableQualityLevels) return ''; " +
+        "return p.getAvailableQualityLevels().join(',');})()"
+
+/**
+ * 把畫質固定成 [q]，寫法同 [MAX_QUALITY_JS]：記下換之前的短邊，交給 [MAX_QUALITY_READY_JS] 判斷換好了沒。
+ * 回 `ready`（已經是 [q]）、`switching` 或 `none`
+ */
+internal fun fixQualityJs(q: String): String =
+    """
+    (function(){
+      var p = $YT_PLAYER, v = document.querySelector('video');
+      if (!p || !v || !p.setPlaybackQualityRange || !p.getPlaybackQuality) return 'none';
+      if (p.getPlaybackQuality() === '$q') return 'ready';
+      window.__vsMaxQ = {q: '$q', side: Math.min(v.videoWidth, v.videoHeight)};
+      var t = v.currentTime;
+      p.setPlaybackQualityRange('$q', '$q');
+      v.currentTime = t;
+      return 'switching';
+    })()
+    """.trimIndent()

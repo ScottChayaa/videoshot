@@ -62,4 +62,16 @@ class FakeClipPlayer : ClipPlayer {
         calls += "frame"
         return frameJpeg
     }
+
+    /** [grab] 回的圖；null＝截不到。 */
+    var grabJpeg: ByteArray? = null
+
+    override suspend fun limitTo720() {
+        calls += "limit720"
+    }
+
+    override suspend fun grab(): ByteArray? {
+        calls += "grab"
+        return grabJpeg
+    }
 }

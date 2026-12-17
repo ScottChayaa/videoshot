@@ -1,5 +1,9 @@
 package com.xenyaa.videoshot
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import com.xenyaa.videoshot.hd.HdPlayerHost
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -91,7 +95,11 @@ class MainActivity : ComponentActivity() {
                     LocalPlayerSound provides playerSound,
                 ) {
                     FullscreenSystemEffect(playerFullscreen)
-                    AppRoot(container = app.container, onExitApp = { finish() }, openClipSignal = openClipSignal, sharedVideo = sharedVideo)
+                    // 藏起來的播放器放在最底層、所有畫面下面（規格第七節「截圖工作」）：先畫它，AppRoot 整個蓋在上面
+                    Box(Modifier.fillMaxSize()) {
+                        HdPlayerHost(app.container.hdPlayerSlot)
+                        AppRoot(container = app.container, onExitApp = { finish() }, openClipSignal = openClipSignal, sharedVideo = sharedVideo)
+                    }
                 }
             }
         }

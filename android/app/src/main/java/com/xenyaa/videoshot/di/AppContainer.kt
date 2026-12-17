@@ -77,6 +77,9 @@ import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
 import com.xenyaa.videoshot.data.library.entity.VideoEntity
 import com.xenyaa.videoshot.data.repo.model.NewShot
 import com.xenyaa.videoshot.thumbs.FileThumbs
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import com.xenyaa.videoshot.hd.HdPlayerSlot
 import com.xenyaa.videoshot.thumbs.LocalSheetCropper
 import com.xenyaa.videoshot.thumbs.SheetHarvester
 import com.xenyaa.videoshot.thumbs.ThumbUse
@@ -129,6 +132,12 @@ import java.time.LocalDate
 class AppContainer(context: Context) : AppRootDeps {
 
     private val appContext = context.applicationContext
+
+    /** 720p 截圖工作用的 scope：跟著整個 app，不跟某個畫面（關掉 Lightbox 也要截完、存完） */
+    private val hdScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** 全 app 一個藏起來的播放器（規格第七節「截圖工作」），由 `MainActivity` 掛在最底層 */
+    val hdPlayerSlot: HdPlayerSlot by lazy { HdPlayerSlot(hdScope) }
 
     val libraryDb: LibraryDatabase by lazy {
         Room.databaseBuilder(

@@ -38,4 +38,10 @@ interface ClipPlayer {
      * 要換畫質時先把當下畫質的那一格交給 [onSwitching]（換的時候影片會黑一下，拿它蓋住）。
      */
     suspend fun frame(onSwitching: suspend (ByteArray) -> Unit = {}): ByteArray?
+
+    /** 把畫質固定在短邊不超過 720 的最高一級，等那一格換好（最多 3 秒）；720p 大圖用（規格第七節） */
+    suspend fun limitTo720()
+
+    /** 目前停住的那一格，**當下畫質**的原尺寸 JPEG；截不到回 null */
+    suspend fun grab(): ByteArray?
 }
