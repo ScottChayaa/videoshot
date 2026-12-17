@@ -51,8 +51,8 @@ class HdPlayerSlot(
             if (users == 0) {
                 release = scope.launch {
                     delay(idleReleaseMs)
-                    // 先丟掉手上的：WebView 要等下一幀才拆，這段時間不能再被拿去用
-                    player.value = null
+                    // 播放器等 WebView 真的拆掉時才收回（attach(null)）：同一幀又有人要用的話，
+                    // Compose 只看得到 wanted 還是 true、不會重建，先收回會讓 use() 永遠等不到
                     _wanted.value = false
                 }
             }

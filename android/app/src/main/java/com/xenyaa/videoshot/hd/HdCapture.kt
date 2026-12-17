@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** 截圖工作用一次播放器最多這麼久：載入、跳秒數各有 [HD_LOAD_TIMEOUT_MS]，再留時間切畫質與截圖 */
+const val HD_JOB_TIMEOUT_MS: Long = 45_000L
+
 /**
  * 截圖工作（規格第七節「截圖工作」）：用 [HdPlayerSlot] 那個藏起來的播放器，
  * 截 Lightbox 正在看的那張的 720p、換掉它的小圖，也替【截圖】截最高畫質的那一格。
@@ -153,8 +156,8 @@ class HdCapture(
             HdPageDecision.GIVE_UP -> return
             HdPageDecision.CAPTURE -> page.meta!!
         }
-        val jpeg = slot.use { p ->
-            if (!p.ready(shot, meta.durationSec, embed = true)) return@use null
+        val jpeg = usePlayer { p ->
+            if (!p.ready(shot, meta.durationSec, embed = true)) return@usePlayer null
             p.limitTo720()
             p.grab()
         } ?: return
@@ -165,6 +168,10 @@ class HdCapture(
         if (!shotExists(shot.id)) return
         val bytes = thumbs.writeHd(shot.videoId, shot.id, images.hdWebp)
         thumbs.writeSmall(shot, images.smallWebp)
+        // 小圖換成這次截的：原本「無法取回」「等截圖」的改成有圖，不然【刪除這些收藏】會把它刪掉
+        if (row != null && row.state != "ok") {
+            cache.putThumbStates(listOf(row.copy(state = "ok", attempts = 0, nextTryAt = 0L, lostReason = null)))
+        }
         cache.setHd(base(), HdState.OK.db, nowSec(), bytes)
         if (prev == HdState.UNPLAYABLE) cache.hdUnplayableToNone(shot.videoId)
         _written.emit(shot.id)
@@ -178,8 +185,18 @@ class HdCapture(
             HdPageDecision.UNPLAYABLE, HdPageDecision.GIVE_UP -> return null
         }
         val durationSec = page.meta!!.durationSec
-        return slot.use { p -> if (p.ready(shot, durationSec, embed)) p.frame() else null }
+        return usePlayer { p -> if (p.ready(shot, durationSec, embed)) p.frame() else null }
     }
+
+    /**
+     * 用播放器做一件事，整段最多 [HD_JOB_TIMEOUT_MS]：WebView 被銷毀（離開 app、畫面重建）後
+     * JavaScript 不再回應，不設上限的話這個工作跟後面排隊的全部卡住。逾時就當截不到，下次重載
+     */
+    private suspend fun usePlayer(block: suspend (ClipPlayer) -> ByteArray?): ByteArray? =
+        withTimeoutOrNull(HD_JOB_TIMEOUT_MS) { slot.use(block) } ?: run {
+            loaded = null
+            null
+        }
 
     /** 不是「有」的狀態不留圖；照片在截圖途中被刪就不寫，免得留下一列沒有照片的狀態 */
     private suspend fun record(base: ThumbStateEntity, state: HdState, seenAt: Long?) {

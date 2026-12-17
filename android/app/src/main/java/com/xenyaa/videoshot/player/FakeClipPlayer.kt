@@ -1,5 +1,7 @@
 package com.xenyaa.videoshot.player
 
+import kotlinx.coroutines.awaitCancellation
+
 /**
  * 測試用的片段播放器：不碰網路、立刻回應。放在 main 的理由同 [FakePlayer]。
  *
@@ -60,11 +62,15 @@ class FakeClipPlayer : ClipPlayer {
 
     override suspend fun frame(onSwitching: suspend (ByteArray) -> Unit): ByteArray? {
         calls += "frame"
+        if (hangs) awaitCancellation()
         return frameJpeg
     }
 
     /** [grab] 回的圖；null＝截不到。 */
     var grabJpeg: ByteArray? = null
+
+    /** true：[frame]、[grab] 一直不回，模擬 WebView 被銷毀後 JavaScript 不再回應 */
+    var hangs: Boolean = false
 
     override suspend fun limitTo720() {
         calls += "limit720"
@@ -72,6 +78,7 @@ class FakeClipPlayer : ClipPlayer {
 
     override suspend fun grab(): ByteArray? {
         calls += "grab"
+        if (hangs) awaitCancellation()
         return grabJpeg
     }
 }

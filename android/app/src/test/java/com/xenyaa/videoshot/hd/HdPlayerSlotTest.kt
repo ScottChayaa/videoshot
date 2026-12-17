@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -62,5 +63,18 @@ class HdPlayerSlotTest {
         assertSame(first, second)
         assertEquals(1, created.size)
         assertTrue(slot.wanted.value)
+    }
+
+    @Test
+    fun 釋放的那一幀又有人要用_拿到還在的播放器() = runTest(StandardTestDispatcher()) {
+        // 不掛宿主：扮演畫面還沒重畫、WebView 還在的那一幀。wanted 從 false 馬上又變 true，
+        // Compose 只看得到 true，不會重建也不會再給一次播放器
+        val slot = HdPlayerSlot(backgroundScope)
+        val p = FakeClipPlayer()
+        slot.attach(p)
+        slot.use { }
+        advanceTimeBy(HD_PLAYER_IDLE_MS + 1)
+        runCurrent()
+        assertSame(p, withTimeoutOrNull(1_000) { slot.use { it } })
     }
 }

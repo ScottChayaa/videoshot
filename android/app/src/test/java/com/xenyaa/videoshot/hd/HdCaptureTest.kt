@@ -125,6 +125,33 @@ class HdCaptureTest {
     }
 
     @Test
+    fun 播放器沒回應時截圖逾時_後面的照樣做() = runTest {
+        val e = Env(this)
+        e.player.hangs = true
+        val first = async { e.capture.screenshot(shot(1, "v1")) }
+        settle()
+        assertTrue(first.isCompleted)
+        assertNull(first.await())
+        e.player.hangs = false
+        val second = async { e.capture.screenshot(shot(2, "v1")) }
+        settle()
+        assertArrayEquals(byteArrayOf(9, 9), second.await())
+    }
+
+    @Test
+    fun 小圖無法取回的截到720p後改成有圖() = runTest {
+        val e = Env(this)
+        e.cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 3, 2, "lost", 3, 0, "no_storyboard")))
+        e.capture.view(shot(1, "v1"))
+        settle()
+        val row = e.cache.thumbState(1)!!
+        assertEquals("ok", row.hdState)
+        // 不改的話帳本頁算它「無法取回」，【刪除這些收藏】會連同清楚的圖一起刪掉
+        assertEquals("ok", row.state)
+        assertNull(row.lostReason)
+    }
+
+    @Test
     fun 沒有列時照實記小圖的狀態() = runTest {
         val e = Env(this)
         val a = shot(1, "v1")
