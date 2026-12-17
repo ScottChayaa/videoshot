@@ -69,7 +69,7 @@ class LightboxActionsTest {
                     actions = LightboxActions(
                         onPlay = { clicked += "play" },
                         onAddToFolder = { clicked += "folder" },
-                        onCapture = { _, jpeg -> clicked += "capture:${jpeg != null}"; false },
+                        onCapture = { _, jpeg, _ -> clicked += "capture:${jpeg != null}"; false },
                         onEdit = { _, field -> clicked += "edit:$field" },
                         onDelete = { clicked += "delete" },
                     ),
@@ -95,7 +95,7 @@ class LightboxActionsTest {
         compose.onNodeWithContentDescription("加入相簿").performClick()
         compose.onNodeWithContentDescription("截圖").performClick()
         compose.waitForIdle()
-        // 沒有影片定格（clip＝null）時一直是縮圖，截圖拿到 null
+        // 沒有 720p 截圖工作（hd＝null）時截圖拿到 null
         assertEquals(listOf("edit:TAGS", "edit:DESCRIPTION", "folder", "capture:false"), clicked)
     }
 

@@ -82,6 +82,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineScope
 import com.xenyaa.videoshot.hd.BitmapHdCodec
 import com.xenyaa.videoshot.hd.HdCapture
+import com.xenyaa.videoshot.hd.HdLoader
+import com.xenyaa.videoshot.data.repo.model.ShotRow
+import kotlinx.coroutines.flow.Flow
+import com.xenyaa.videoshot.ui.lightbox.LightboxHd
 import com.xenyaa.videoshot.hd.HdPlayerSlot
 import com.xenyaa.videoshot.thumbs.LocalSheetCropper
 import com.xenyaa.videoshot.thumbs.SheetHarvester
@@ -154,6 +158,24 @@ class AppContainer(context: Context) : AppRootDeps {
             shotExists = { libraryRepo.shotById(it) != null },
             nowSec = { System.currentTimeMillis() / 1000 },
         )
+    }
+
+    private val hdLoader: HdLoader by lazy {
+        HdLoader(hdThumbs, cacheRepo, { System.currentTimeMillis() / 1000 }, Dispatchers.IO) { file ->
+            BitmapFactory.decodeFile(file.path)?.asImageBitmap()
+        }
+    }
+
+    override val lightboxHd: LightboxHd by lazy {
+        object : LightboxHd {
+            override fun peek(shotId: Long) = hdLoader.peek(shotId)
+            override suspend fun image(shot: ShotRow) = hdLoader.load(shot)
+            override fun view(shot: ShotRow?) = hdCapture.view(shot)
+            override suspend fun screenshot(shot: ShotRow) = hdCapture.screenshot(shot)
+            override val written: Flow<Long> = hdCapture.written
+            override fun setPaused(paused: Boolean) = hdCapture.setPaused(paused)
+            override fun evict(shotId: Long) = hdLoader.evict(shotId)
+        }
     }
 
     val libraryDb: LibraryDatabase by lazy {

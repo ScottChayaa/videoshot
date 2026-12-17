@@ -442,6 +442,9 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // 同一時間只放一個 YouTube 播放器：原片播放、剪輯、取圖開著時截圖工作讓開（規格第七節「截圖工作」）
+    val hdPaused = hdPaused(nav)
+    LaunchedEffect(hdPaused) { container.lightboxHd?.setPaused(hdPaused) }
     val context = LocalContext.current
     var scrollToMonth by rememberSaveable { mutableStateOf<String?>(null) }
     // Lightbox 改一個欄位的抽屜掛在外層，不是 LightboxActions 裡直接開 —— 抽屜需要自己的
@@ -593,6 +596,8 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                 onLoadMore = loadMore,
                 tagsOf = { shot -> container.libraryRepo.tagsOfShot(shot.id) },
                 tagsRefreshKey = shotEdits,
+                hd = container.lightboxHd,
+                captureScope = scope,
                 // 把目前這一張寫回導覽堆疊：轉螢幕或被系統回收重建之後，回來還在同一張。
                 //
                 // 一定要先確認堆疊頂真的是 Dest.Lightbox 才能換掉它 —— pop() 對只有一層、
@@ -608,12 +613,14 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                     // 疊在 Lightbox 上面：返回回到 Lightbox 原本那一張（規格第六節「原片播放」）
                     onPlay = { shot -> nav = nav.push(Dest.Play(shot.videoId, shot.id)) },
                     onAddToFolder = { addingTo = it },
-                    // 存成功只有 Lightbox 自己的動畫，不跳文字（2026-11-16 scott）
-                    onCapture = { shot, jpeg ->
+                    // 還停在那一張時存成功只有 Lightbox 自己的動畫，不跳文字（2026-11-16 scott）；
+                    // 截到時已經滑走或關掉了，看不到動畫，才跳「已存到相簿」
+                    onCapture = { shot, jpeg, here ->
                         val saved = jpeg?.let { container.saveImage(it, "${shot.videoId}_${shot.atSec.toInt()}s.jpg") } != null
                         when {
                             jpeg == null -> scope.launch { snackbarHostState.showSnackbar("影片畫面還沒出來，稍等再截") }
                             !saved -> scope.launch { snackbarHostState.showSnackbar("存到相簿失敗，請再試一次") }
+                            !here -> scope.launch { snackbarHostState.showSnackbar("已存到相簿") }
                         }
                         saved
                     },
@@ -627,6 +634,7 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                             try {
                                 container.shotDeleter.delete(shot.id)
                                 container.thumbLoader.evict(shot.id)
+                                container.lightboxHd?.evict(shot.id)
                                 homeVm.onShotDeleted(shot.id)
                                 // 那張圖從資料夾裡也消失了，張數與預覽都要重算。不能用
                                 // if (inFolder) 擋住——資料夾頁可能只是切到別的分頁背景還活著
@@ -1580,6 +1588,13 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  * `localShotCount = { 0 }`——全新安裝，本機一定沒有資料，天然跳過「會被取代」的確認框
  * （[RestoreViewModel] 的 KDoc：這個分支只有 `localShotCount() > 0` 才會走到）。
  */
+/** 原片播放、剪輯（時間軸與素材預覽）、取圖分頁開著時，截圖工作暫停 */
+internal fun hdPaused(nav: NavState): Boolean = when (nav.current) {
+    is Dest.Play, is Dest.ClipEditor, is Dest.MediaPreview -> true
+    Dest.Root -> nav.tab == Tab.CAPTURE
+    else -> false
+}
+
 @Composable
 private fun FirstRunGate(container: AppRootDeps) {
     var showingRestoreFlow by rememberSaveable { mutableStateOf(false) }

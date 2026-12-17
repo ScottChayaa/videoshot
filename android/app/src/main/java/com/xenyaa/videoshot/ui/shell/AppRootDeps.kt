@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.ui.shell
 
+import com.xenyaa.videoshot.ui.lightbox.LightboxHd
 import androidx.compose.ui.graphics.ImageBitmap
 import com.xenyaa.videoshot.backup.RemoteBackup
 import com.xenyaa.videoshot.backup.RestoreResult
@@ -89,4 +90,9 @@ interface AppRootDeps {
      * 預設回 null：只有 `AppContainer` 握著 `ContentResolver`。
      */
     suspend fun saveImage(jpeg: ByteArray, name: String): String? = null
+
+    /**
+     * Lightbox 的 720p 大圖與【截圖】（規格第七節）。預設沒有：只有 `AppContainer` 握著藏起來的播放器與截圖工作
+     */
+    val lightboxHd: LightboxHd? get() = null
 }

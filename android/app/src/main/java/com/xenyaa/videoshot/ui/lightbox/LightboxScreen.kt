@@ -1,6 +1,14 @@
 package com.xenyaa.videoshot.ui.lightbox
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import androidx.compose.foundation.background
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.clickable
@@ -92,13 +100,44 @@ data class LightboxActions(
     val onAddToFolder: (ShotRow) -> Unit = {},
     /**
      * 【截圖】：影片畫面那一格的原尺寸 JPEG，存到手機相簿（2026-11-16 取代【分享】），回傳存成功沒有。
-     * 畫面還沒從縮圖換成影片、或截不到時給 null。成功由畫面播動畫，失敗由呼叫端跳提示。
+     * 截不到時給 null。第三個參數是截到時還停在這一張：是的話成功由畫面播動畫；
+     * 已經滑走或關掉 Lightbox 時由呼叫端跳「已存到相簿」。失敗都由呼叫端跳提示
      */
-    val onCapture: suspend (ShotRow, ByteArray?) -> Boolean = { _, _ -> false },
+    val onCapture: suspend (ShotRow, ByteArray?, Boolean) -> Boolean = { _, _, _ -> false },
     /** 改一個欄位：長按日期／地點、底部【標籤】【描述】各開自己的抽屜（2026-11-14 拿掉【詳細資料】）。 */
     val onEdit: (ShotRow, DetailField) -> Unit = { _, _ -> },
     val onDelete: (ShotRow) -> Unit = {},
 )
+
+/**
+ * Lightbox 的 720p 大圖與【截圖】（規格第七節「720p 大圖」「截圖工作」）。
+ * 正式版由 `AppContainer` 用 `HdLoader`＋`HdCapture` 實作
+ */
+interface LightboxHd {
+    /** 只查記憶體、不讀檔：給一頁的第一幀用 */
+    fun peek(shotId: Long): ImageBitmap?
+
+    /** 記憶體或硬碟上的 720p；沒有回 null */
+    suspend fun image(shot: ShotRow): ImageBitmap?
+
+    /** 停在這一張、它還沒有 720p：請截圖工作截。null＝拖動中或離開了 */
+    fun view(shot: ShotRow?)
+
+    /** 【截圖】：最高畫質的那一格 JPEG；截不到回 null */
+    suspend fun screenshot(shot: ShotRow): ByteArray?
+
+    /** 寫好 720p 的照片編號 */
+    val written: Flow<Long>
+
+    /** 原片播放、剪輯、取圖開著時暫停截圖工作 */
+    fun setPaused(paused: Boolean)
+
+    /** 刪了照片之後清掉記憶體裡的圖：照片編號可能被之後的新照片用到 */
+    fun evict(shotId: Long)
+}
+
+/** 720p 拿到之後疊上去的淡入時間 */
+private const val HD_FADE_MS = 200
 
 /**
  * 全屏檢視器。
@@ -132,6 +171,10 @@ fun LightboxScreen(
     tagsOf: suspend (ShotRow) -> List<String> = { emptyList() },
     /** 就地編輯存檔後遞增：標籤改了但 [ShotRow] 不含標籤、比不出差異，靠它重讀標籤列。 */
     tagsRefreshKey: Int = 0,
+    /** 720p 大圖；null＝只看小圖，【截圖】一律截不到 */
+    hd: LightboxHd? = null,
+    /** 【截圖】在這裡等結果：要比 Lightbox 活得久，關掉了也要存完（AppRoot 給自己的 scope） */
+    captureScope: CoroutineScope = rememberCoroutineScope(),
 ) {
     if (items.isEmpty()) {
         // 刪到最後一張時會走到這裡（案例 17）
@@ -144,8 +187,6 @@ fun LightboxScreen(
         pageCount = { items.size },
     )
 
-    val clipScope = rememberCoroutineScope()
-
     LaunchedEffect(pager, items.size) {
         snapshotFlow { pager.currentPage }.collect { page ->
             onIndexChange(page)
@@ -156,13 +197,36 @@ fun LightboxScreen(
 
     // 頂列的「⋯」與底部動作列共用同一張圖，所以在 Column 最上面算一次（Task 10 步驟 3 的備註）
     val shot = items[pager.currentPage.coerceAtMost(items.lastIndex)]
+    val currentShot by rememberUpdatedState(shot)
+    // 關掉之後【截圖】才回來：只存，不播動畫
+    val showing = remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { showing.value = false } }
+    val capturingIds = remember { mutableSetOf<Long>() }
+
+    // 720p（規格第七節）：停在哪一張就讀那張，沒有就請截圖工作截；拖動中、離開時告訴它不看了。
+    // 讀到新的就遞增 hdTick，各頁重新查記憶體
+    var hdTick by remember { mutableIntStateOf(0) }
+    if (hd != null) {
+        val settled = if (pager.isScrollInProgress) null else shot
+        LaunchedEffect(hd, settled?.id) {
+            if (settled == null) return@LaunchedEffect hd.view(null)
+            if (hd.image(settled) != null) hdTick++ else hd.view(settled)
+        }
+        LaunchedEffect(hd) {
+            hd.written.collect { id ->
+                // 小圖也換了：回照片牆時要重讀
+                loader.evict(id)
+                if (id == currentShot.id && hd.image(currentShot) != null) hdTick++
+            }
+        }
+        DisposableEffect(hd) { onDispose { hd.view(null) } }
+    }
     var menuOpen by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     var confirmingDelete by remember { mutableStateOf(false) }
     val iconShape = RoundedCornerShape(AppTheme.radii.sm)
     val flight = remember { CaptureFlight() }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    var capturing by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val tags by produceState(emptyList<String>(), shot.id, tagsRefreshKey) {
         value = emptyList()
@@ -273,6 +337,7 @@ fun LightboxScreen(
                             // 照圖本身的寬高比完整顯示：直式影片（Shorts）的圖是直的，裁成 16:9 會只剩中間一條
                             fitImageAspect = true,
                         )
+                        if (hd != null) HdLayer(pageShot.id, hd, hdTick)
                     }
                 }
             }
@@ -312,15 +377,16 @@ fun LightboxScreen(
                             .onGloballyPositioned { flight.button = it.boundsInRoot() }
                             .graphicsLayer { scaleX = flight.bounce.value; scaleY = flight.bounce.value },
                     ) {
-                        if (!capturing) {
-                            capturing = true
-                            clipScope.launch {
+                        val target = shot
+                        // 同一張還在等就不再排一次；別張可以接著排
+                        if (capturingIds.add(target.id)) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            captureScope.launch {
                                 try {
-                                    capture(shot, flight, actions) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    }
+                                    val jpeg = hd?.screenshot(target)
+                                    capture(target, jpeg, showing.value && currentShot.id == target.id, flight, actions)
                                 } finally {
-                                    capturing = false
+                                    capturingIds.remove(target.id)
                                 }
                             }
                         }
@@ -360,19 +426,18 @@ fun LightboxScreen(
 }
 
 /**
- * 【截圖】：截到圖就震一下、閃快門、飛進按鈕，同時存相簿；存成功鈕上換成勾勾。
- * 截不到時不震不飛，交給 [LightboxActions.onCapture] 跳提示。
- * ⏳ 影片定格拿掉了（階段 26），截圖工作接上之前一律截不到
+ * 【截圖】截到之後：還停在這一張就閃快門、飛進按鈕，同時存相簿，存成功鈕上換成勾勾；
+ * 已經滑走或關掉了只存。截不到時不飛，交給 [LightboxActions.onCapture] 跳提示。
+ * ⏳ 按下到截到要等 1～2 秒，這段時間畫面先不加任何東西，驗收時給 scott 看再定
  */
 private suspend fun capture(
     shot: ShotRow,
+    jpeg: ByteArray?,
+    here: Boolean,
     flight: CaptureFlight,
     actions: LightboxActions,
-    feedback: () -> Unit,
 ) = coroutineScope {
-    val jpeg: ByteArray? = null
-    if (jpeg != null) feedback()
-    val fly = jpeg?.let {
+    val fly = jpeg?.takeIf { here }?.let {
         launch {
             val image = withContext(Dispatchers.Default) {
                 BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap()
@@ -380,9 +445,25 @@ private suspend fun capture(
             image?.let { flight.fly(it) }
         }
     }
-    val saved = actions.onCapture(shot, jpeg)
+    val saved = actions.onCapture(shot, jpeg, here)
     fly?.join()
-    if (saved) flight.confirm()
+    if (saved && here) flight.confirm()
+}
+
+/** 720p 疊在小圖上：這一頁一出現就在記憶體裡的第一幀就畫，之後才拿到的淡入 */
+@Composable
+private fun HdLayer(shotId: Long, hd: LightboxHd, tick: Int) {
+    val initial = remember(shotId) { hd.peek(shotId) }
+    val image = remember(shotId, tick) { hd.peek(shotId) } ?: return
+    val alpha = remember(shotId, image) { Animatable(if (image === initial) 1f else 0f) }
+    LaunchedEffect(alpha) { alpha.animateTo(1f, tween(HD_FADE_MS)) }
+    Image(
+        image,
+        // 只給測試與 TalkBack 分辨，畫面上不加字
+        contentDescription = "720p 大圖",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value },
+    )
 }
 
 /** 底部動作列的高度：Lightbox 的提示條疊在它上面，不蓋住按鈕（2026-11-16 scott）。 */

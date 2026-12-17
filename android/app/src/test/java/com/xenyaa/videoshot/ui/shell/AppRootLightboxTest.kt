@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import com.xenyaa.videoshot.ui.lightbox.FakeLightboxHd
 import com.xenyaa.videoshot.core.folders.FolderSort
 import com.xenyaa.videoshot.core.paging.ShotCursor
 import com.xenyaa.videoshot.core.query.QueryVocabulary
@@ -193,8 +194,14 @@ class AppRootLightboxTest {
         override suspend fun markRestoreDecisionMade() = Unit
     }
 
-    private class Fixture(seed: List<ShotRow>) : AppRootDeps {
+    private class Fixture(seed: List<ShotRow>, private val hd: FakeLightboxHd? = null) : AppRootDeps {
         val repo = FakeLibraryRepo(seed)
+        val savedImages = mutableListOf<String>()
+        override val lightboxHd get() = hd
+        override suspend fun saveImage(jpeg: ByteArray, name: String): String {
+            savedImages += name
+            return "content://saved/$name"
+        }
         private val cache = FakeCacheRepo()
         val thumbs = FakeThumbs()
         var decodeCalls = 0
@@ -223,8 +230,8 @@ class AppRootLightboxTest {
         override suspend fun restore(backup: com.xenyaa.videoshot.backup.RemoteBackup) = error("這組測試不碰還原")
     }
 
-    private fun show(seed: List<ShotRow> = (1L..3L).map { row(it, it * 10.0) }): Fixture {
-        val fixture = Fixture(seed)
+    private fun show(seed: List<ShotRow> = (1L..3L).map { row(it, it * 10.0) }, hd: FakeLightboxHd? = null): Fixture {
+        val fixture = Fixture(seed, hd)
         compose.setContent {
             VideoshotTheme {
                 AppRoot(container = fixture, onExitApp = {})
@@ -348,5 +355,45 @@ class AppRootLightboxTest {
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithContentDescription("在龍洞浮潛").assertIsDisplayed()
         compose.onNodeWithContentDescription("片段縮圖 00:10").assertDoesNotExist()
+    }
+
+    // ---- 【截圖】交給截圖工作（階段 26）----
+
+    @Test
+    fun 截圖回來時已經滑走仍然存並提示已存到相簿() {
+        val hd = FakeLightboxHd()
+        val fixture = show(hd = hd)
+        compose.onNodeWithContentDescription("片段縮圖 00:10").performClick()
+        compose.onNodeWithContentDescription("截圖").performClick()
+        compose.onNodeWithContentDescription("收藏的大圖").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onNodeWithText("2026年3月12日").assertIsDisplayed()
+
+        hd.shot.complete(byteArrayOf(1, 2, 3))
+        compose.waitForIdle()
+
+        assertEquals(listOf("v1_10s.jpg"), fixture.savedImages)
+        compose.onNodeWithText("已存到相簿").assertIsDisplayed()
+    }
+
+    @Test
+    fun 截圖拿不到時提示影片畫面還沒出來() {
+        val hd = FakeLightboxHd().apply { shot.complete(null) }
+        val fixture = show(hd = hd)
+        compose.onNodeWithContentDescription("片段縮圖 00:10").performClick()
+        compose.onNodeWithContentDescription("截圖").performClick()
+        compose.waitForIdle()
+
+        assertTrue(fixture.savedImages.isEmpty())
+        compose.onNodeWithText("影片畫面還沒出來，稍等再截").assertIsDisplayed()
+    }
+
+    @Test
+    fun 照片牆與Lightbox上截圖工作不暫停() {
+        val hd = FakeLightboxHd()
+        show(hd = hd)
+        compose.onNodeWithContentDescription("片段縮圖 00:10").performClick()
+        compose.waitForIdle()
+        assertEquals(false, hd.paused.lastOrNull())
     }
 }
