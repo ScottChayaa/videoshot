@@ -170,6 +170,9 @@ class AppRootHomeFilterTest {
                 override suspend fun countByState(state: String): Int = 0
                 override suspend fun lostThumbs(): List<ThumbStateEntity> = emptyList()
                 override suspend fun resetLostToMissing(now: Long) = Unit
+                override suspend fun setHd(base: com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity, hdState: String, seenAt: Long?, bytes: Long) = Unit
+                override suspend fun touchHdSeen(shotId: Long, seenAt: Long) = Unit
+                override suspend fun hdUnplayableToNone(videoId: String) = Unit
                 override suspend fun saveDraft(draft: com.xenyaa.videoshot.data.cache.entity.DraftEntity) = Unit
                 override suspend fun currentDraft(): com.xenyaa.videoshot.data.cache.entity.DraftEntity? = null
                 override suspend fun clearDraft() = Unit

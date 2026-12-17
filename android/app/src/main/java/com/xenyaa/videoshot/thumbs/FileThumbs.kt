@@ -15,7 +15,9 @@ class FileThumbs(
     private val root: File,
     private val io: CoroutineDispatcher,
     private val useOf: suspend (shotId: Long) -> ThumbUse? = { null },
-) : Thumbs {
+    /** 720p 的根目錄，正式環境是 `cacheDir/hd720`（規格第四節：被清掉就重截） */
+    private val hdRoot: File = File(root.parentFile ?: root, "hd720"),
+) : Thumbs, HdThumbs {
 
     override fun fileOf(key: ThumbKey): File = File(root, key.relativePath())
 
@@ -51,6 +53,7 @@ class FileThumbs(
 
     override suspend fun deleteVideo(videoId: String): Unit = withContext(io) {
         File(root, videoId).deleteRecursively()
+        File(hdRoot, videoId).deleteRecursively()
         Unit
     }
 
@@ -65,6 +68,49 @@ class FileThumbs(
     override suspend fun deleteManual(videoId: String, shotId: Long): Unit = withContext(io) {
         manualFileOf(videoId, shotId).delete()
         Unit
+    }
+
+    override fun hdFileOf(videoId: String, shotId: Long): File = File(hdRoot, "$videoId/$shotId.webp")
+
+    override suspend fun writeHd(videoId: String, shotId: Long, webp: ByteArray): Long = withContext(io) {
+        val target = hdFileOf(videoId, shotId)
+        writeReplacing(target, webp)
+        target.length()
+    }
+
+    override suspend fun deleteHd(videoId: String, shotId: Long): Unit = withContext(io) {
+        hdFileOf(videoId, shotId).delete()
+        Unit
+    }
+
+    override suspend fun clearHd(): Unit = withContext(io) {
+        hdRoot.deleteRecursively()
+        Unit
+    }
+
+    override fun ownFileOf(shot: ShotRow): File? = when {
+        shot.source == "manual" -> manualFileOf(shot.videoId, shot.id)
+        shot.sbLevel != null && shot.frameIndex != null -> fileOf(ThumbKey(shot.videoId, shot.sbLevel, shot.frameIndex))
+        else -> null
+    }
+
+    override suspend fun writeSmall(shot: ShotRow, webp: ByteArray): Unit = withContext(io) {
+        ownFileOf(shot)?.let { writeReplacing(it, webp) }
+        Unit
+    }
+
+    /** 先寫同一個資料夾裡的暫存檔再改名：同時讀檔的人只會看到舊檔或新檔，不會看到寫一半的 */
+    private fun writeReplacing(target: File, bytes: ByteArray) {
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.delete()
+                throw java.io.IOException("改名失敗：$target")
+            }
+        }
     }
 
     override suspend fun clearManual(): Unit = withContext(io) {

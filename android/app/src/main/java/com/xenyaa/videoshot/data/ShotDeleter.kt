@@ -2,6 +2,7 @@ package com.xenyaa.videoshot.data
 
 import com.xenyaa.videoshot.data.repo.CacheRepo
 import com.xenyaa.videoshot.data.repo.LibraryRepo
+import com.xenyaa.videoshot.thumbs.HdThumbs
 import com.xenyaa.videoshot.thumbs.Thumbs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -22,6 +23,8 @@ class ShotDeleter(
     private val thumbs: Thumbs,
     private val cache: CacheRepo,
     private val io: CoroutineDispatcher,
+    /** 720p 檔；整支刪光時 [Thumbs.deleteVideo] 已經連 720p 一起刪 */
+    private val hdThumbs: HdThumbs? = null,
 ) {
     suspend fun delete(shotId: Long): Unit = withContext(io) {
         val shot = library.shotById(shotId) ?: return@withContext
@@ -42,6 +45,7 @@ class ShotDeleter(
             } else {
                 // storyboard 格不刪：可能正被別張照片頂著用（截圖、或層級換過的照片），留著的等整支刪光時一起刪
                 if (shot.source == "manual") thumbs.deleteManual(shot.videoId, shotId)
+                hdThumbs?.deleteHd(shot.videoId, shotId)
                 cache.forgetThumb(shotId)
             }
         }

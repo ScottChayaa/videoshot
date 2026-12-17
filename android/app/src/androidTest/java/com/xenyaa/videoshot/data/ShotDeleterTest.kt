@@ -34,6 +34,7 @@ class ShotDeleterTest {
     private lateinit var libraryDb: LibraryDatabase
     private lateinit var cacheDb: CacheDatabase
     private lateinit var thumbsRoot: File
+    private lateinit var hdRoot: File
     private lateinit var deleter: ShotDeleter
     private lateinit var library: RoomLibraryRepo
     private lateinit var cache: RoomCacheRepo
@@ -46,16 +47,18 @@ class ShotDeleterTest {
         cacheDb = Room.inMemoryDatabaseBuilder(context, CacheDatabase::class.java)
             .setDriver(BundledSQLiteDriver()).build()
         thumbsRoot = File(context.cacheDir, "thumbs-test-${System.nanoTime()}")
+        hdRoot = File(context.cacheDir, "hd720-test-${System.nanoTime()}")
         library = RoomLibraryRepo(libraryDb, Dispatchers.IO)
         cache = RoomCacheRepo(cacheDb, Dispatchers.IO)
-        val thumbs = FileThumbs(thumbsRoot, Dispatchers.IO)
-        deleter = ShotDeleter(library, thumbs, cache, Dispatchers.IO)
+        val thumbs = FileThumbs(thumbsRoot, Dispatchers.IO, hdRoot = hdRoot)
+        deleter = ShotDeleter(library, thumbs, cache, Dispatchers.IO, hdThumbs = thumbs)
     }
 
     @After fun tearDown() {
         libraryDb.close()
         cacheDb.close()
         thumbsRoot.deleteRecursively()
+        hdRoot.deleteRecursively()
     }
 
     private fun pick(frameIndex: Int) = NewShot(
@@ -147,6 +150,19 @@ class ShotDeleterTest {
         // 頂著用的那一格是別張照片自己的檔，不刪
         assertTrue(storyboardFile.exists())
         assertNull(cache.thumbState(ids[1]))
+    }
+
+    @Test
+    fun 刪一張連它的720p一起刪_同支其他張的720p留著() = runTest {
+        val ids = library.commitPicks(video, listOf(pick(0), pick(1)))
+        val hd = FileThumbs(thumbsRoot, Dispatchers.IO, hdRoot = hdRoot)
+        hd.writeHd("v1", ids[0], byteArrayOf(1))
+        hd.writeHd("v1", ids[1], byteArrayOf(1))
+
+        deleter.delete(ids[0])
+
+        assertFalse(File(hdRoot, "v1/${ids[0]}.webp").exists())
+        assertTrue(File(hdRoot, "v1/${ids[1]}.webp").exists())
     }
 
     @Test

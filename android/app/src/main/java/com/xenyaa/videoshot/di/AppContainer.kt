@@ -77,6 +77,7 @@ import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
 import com.xenyaa.videoshot.data.library.entity.VideoEntity
 import com.xenyaa.videoshot.data.repo.model.NewShot
 import com.xenyaa.videoshot.thumbs.FileThumbs
+import com.xenyaa.videoshot.thumbs.HdThumbs
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineScope
 import com.xenyaa.videoshot.hd.HdPlayerSlot
@@ -179,7 +180,7 @@ class AppContainer(context: Context) : AppRootDeps {
 
     val cacheRepo: CacheRepo by lazy { RoomCacheRepo(cacheDb, Dispatchers.IO) }
 
-    override val shotDeleter: ShotDeleter by lazy { ShotDeleter(libraryRepo, thumbs, cacheRepo, Dispatchers.IO) }
+    override val shotDeleter: ShotDeleter by lazy { ShotDeleter(libraryRepo, thumbs, cacheRepo, Dispatchers.IO, hdThumbs = hdThumbs) }
 
     override val facetUsage: FacetUsage by lazy { FacetUsage(libraryRepo, cacheRepo) }
 
@@ -190,13 +191,20 @@ class AppContainer(context: Context) : AppRootDeps {
 
     val youtube: Youtube by lazy { OkHttpYoutube(httpClient, Dispatchers.IO) }
 
-    val thumbs: Thumbs by lazy {
+    private val fileThumbs: FileThumbs by lazy {
         FileThumbs(
             root = File(appContext.filesDir, "thumbs"),
             io = Dispatchers.IO,
             useOf = { shotId -> cacheRepo.thumbState(shotId)?.let { ThumbUse(it.sbLevel, it.frameIndex, it.state == "lost") } },
+            // 720p 放系統快取資料夾：全部能重建（規格第四節）
+            hdRoot = File(appContext.cacheDir, "hd720"),
         )
     }
+
+    val thumbs: Thumbs get() = fileThumbs
+
+    /** 720p 大圖的檔案（規格第七節「720p 大圖」） */
+    val hdThumbs: HdThumbs get() = fileThumbs
 
     /** 回填每處理完一支影片加一，縮圖牆上還在等回填的格子據此重讀（`ThumbLoader.revision`） */
     private val thumbRevision = MutableStateFlow(0L)
@@ -502,6 +510,7 @@ class AppContainer(context: Context) : AppRootDeps {
             workDir = File(appContext.filesDir, "restore_work"),
             thumbs = thumbs,
             io = Dispatchers.IO,
+            hdThumbs = hdThumbs,
         )
     }
 

@@ -6,6 +6,7 @@ import com.xenyaa.videoshot.data.library.BackupCompat
 import com.xenyaa.videoshot.data.library.LibraryDatabase
 import com.xenyaa.videoshot.data.library.checkBackupSchema
 import com.xenyaa.videoshot.data.repo.CacheRepo
+import com.xenyaa.videoshot.thumbs.HdThumbs
 import com.xenyaa.videoshot.thumbs.Thumbs
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -42,6 +43,8 @@ class RestoreManager(
     /** 手動補圖的縮圖檔以照片 id 命名，換成別的圖庫後會對錯照片，要一起清 */
     private val thumbs: Thumbs,
     private val io: CoroutineDispatcher,
+    /** 720p 也以照片 id 命名，同上要一起清 */
+    private val hdThumbs: HdThumbs? = null,
 ) {
     suspend fun listBackups(): List<RemoteBackup> = store.list()
 
@@ -115,6 +118,13 @@ class RestoreManager(
             throw e
         } catch (e: Exception) {
             // 同上：清不掉的 S 檔只是對不上的縮圖，下次回填會重抓
+        }
+        try {
+            hdThumbs?.clearHd()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 同上：720p 是快取
         }
     }
 
