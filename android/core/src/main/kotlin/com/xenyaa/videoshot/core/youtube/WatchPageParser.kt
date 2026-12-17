@@ -49,6 +49,12 @@ fun parseWatchPage(videoId: String, html: String): WatchPage {
     // 判定順序：先確認能不能播，再談有沒有 storyboard（規格第二節第 4 點）
     val status = playability?.str("status")
     if (status != "OK") {
+        // 「確認你不是機器人」也是 LOGIN_REQUIRED，只能看 reason 分；當成影片不能播的話，
+        // 回填會把那支影片的照片永久標成無法取回。只認得出這兩種寫法，其他照舊歸影片不能播
+        val reason = playability?.str("reason").orEmpty()
+        if (status == "LOGIN_REQUIRED" && ("機器人" in reason || "not a bot" in reason)) {
+            return WatchPage(FetchResult.RATE_LIMITED, null, null)
+        }
         // LOGIN_REQUIRED（年齡限制）即使帶著 videoDetails 與 spec 也歸這一類 ——
         // app 內的播放器一樣播不了，進第二步沒有意義。
         return WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null)

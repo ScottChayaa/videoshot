@@ -161,12 +161,15 @@ watch page 內嵌的 `ytInitialPlayerResponse` 一次提供取圖所需的全部
 | `video_unavailable` | `playabilityStatus` 不是 `OK`，且沒有 `videoDetails` | 影片不存在、私人、已刪除、地區限制 |
 | `no_storyboard` | 有 `videoDetails`，但沒有 spec | 影片本身沒有（過短、直播中、剛上傳） |
 | `parse_failed` | 連 `videoDetails` 與 `playabilityStatus` 都撈不到 | **頁面結構變了，解析器失效** |
+| `rate_limited` | HTTP 429，或 `LOGIN_REQUIRED` 且 `reason` 含「機器人」或「not a bot」 | 被 YouTube 擋住，稍後再試 |
 | `fetch_failed` | HTTP 非 2xx 或網路錯誤 | 環境問題 |
 
 判定順序很重要：先確認影片能不能播，再談有沒有 storyboard。
 
 與參考實作的一處差異：`playabilityStatus` 為 `LOGIN_REQUIRED`（年齡限制等）時，**即使有 `videoDetails` 也歸為 `video_unavailable`** ——
 app 內的播放器同樣播不了，進第二步沒有意義。
+例外是「確認你不是機器人」：狀態一樣是 `LOGIN_REQUIRED`，只能看 `reason` 分，歸為 `rate_limited`（2026-12-17）
+⏳ 沒錄到真的被擋的頁面，`reason` 的寫法照社群回報推的，第一次真的被擋時要核對
 
 ### 5. 播放器畫面能不能讀
 
@@ -1736,6 +1739,7 @@ OAuth client 綁定 APK 的簽章憑證，**debug 與 release 用不同的憑證
 | 約 5 千～2 萬張的選取，結果「N 張」（`searchByFacetsCount`；查詢頁已下架，首頁篩選不顯示）要 0.06～0.13 秒（目標 0.05 秒） | 第八節 | 目前取兩種查法中較快者並接受，待 scott 確認 |
 | AI 補充的分析區間（往前 N／往後 M 秒）設定放哪裡（帳號頁那一列 2026-11-17 已移除） | 第十七節「區間從何而來」 | 動工 AI 補充時 |
 | Lightbox 影片定格：`m.youtube.com`（不能嵌入）頁面會不會自己開播 | 第六節「影片定格」 | 遇到不能嵌入的影片時實機確認 |
+| 「確認你不是機器人」的 `reason` 實際寫法（目前認「機器人」與「not a bot」） | 第二節第 4 點 | 第一次真的被擋時核對 |
 
 2026-10-30 由階段 21 解決並移出本表：影片最短幾秒才有 storyboard（1 秒的片也有，不設最短長度，見第十九節「導出」）；720p 或調低位元率（scott 2026-10-29 決定維持 1080p、不調位元率）。
 2026-10-28 由階段 20 解決並移出本表：導出套用跟預覽同樣的辨識器設定與模糊效果（見第十九節「架構」）。

@@ -93,6 +93,18 @@ class WatchPageParserTest {
         assertNull(r.storyboardSpec)
     }
 
+    // 「確認你不是機器人」跟年齡限制一樣是 LOGIN_REQUIRED，只能看 reason 分。
+    // 沒錄到真的被擋的頁面，reason 的寫法照社群回報（yt-dlp 的錯誤訊息）推的
+    private fun loginRequired(reason: String) =
+        """<script>var ytInitialPlayerResponse = {"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"$reason"},""" +
+            """"videoDetails":{"videoId":"b1","title":"t","author":"a","lengthSeconds":"60"}};</script>"""
+
+    @Test
+    fun `要求確認不是機器人算 rate_limited 不是影片不能播`() {
+        assertEquals(FetchResult.RATE_LIMITED, parseWatchPage("b1", loginRequired("請登入，確認你不是機器人")).result)
+        assertEquals(FetchResult.RATE_LIMITED, parseWatchPage("b1", loginRequired("Sign in to confirm you’re not a bot")).result)
+    }
+
     @Test
     fun `能播但沒有 storyboard 就是 no_storyboard`() {
         val r = parseWatchPage("short1", page("no-storyboard.html"))
