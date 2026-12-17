@@ -90,12 +90,11 @@ class PlayViewModelTest {
     }
 
     @Test
-    fun 確認框的張數含截圖() = runTest(dispatcher) {
+    fun 確認框的張數含截圖在內() = runTest(dispatcher) {
         val repo = Repo().apply { shots = listOf(shot(1, 10.0), shot(2, 20.0, source = "manual"), shot(3, 30.0)) }
         val model = vm(repo, startShotId = 1)
         advanceUntilIdle()
         assertEquals(3, model.state.value.shotCount)
-        assertEquals(1, model.state.value.manualCount)
         assertEquals("旅行影片", model.state.value.title)
     }
 

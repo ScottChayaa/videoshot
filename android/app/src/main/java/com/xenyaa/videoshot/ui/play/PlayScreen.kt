@@ -171,9 +171,7 @@ fun PlayScreen(
             title = { Text("重新取圖？") },
             text = {
                 Text(
-                    "將刪除這支影片已收藏的 ${state.shotCount} 張" +
-                        (if (state.manualCount > 0) "（含 ${state.manualCount} 張截圖）" else "") +
-                        "，再從第二步重新挑畫面。",
+                    "將刪除這支影片已收藏的 ${state.shotCount} 張，再從第二步重新挑畫面。",
                 )
             },
             confirmButton = {

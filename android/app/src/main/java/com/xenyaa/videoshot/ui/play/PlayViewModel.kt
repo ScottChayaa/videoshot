@@ -39,9 +39,8 @@ class PlayViewModel(
         /** 進場要轉成哪個方向；null＝還在猜，先不進全螢幕，免得轉過去又轉回來 */
         val landscape: Boolean? = null,
         val startSec: Double = 0.0,
-        /** 【重新取圖】確認框要點名刪幾張、含幾張截圖 */
+        /** 【重新取圖】確認框要點名刪幾張 */
         val shotCount: Int = 0,
-        val manualCount: Int = 0,
         val player: PlayerAvailability = PlayerAvailability.Loading,
     )
 
@@ -85,7 +84,6 @@ class PlayViewModel(
                     landscape = landscape,
                     startSec = start?.atSec ?: 0.0,
                     shotCount = shots.size,
-                    manualCount = shots.count { s -> s.source == "manual" },
                 )
             }
             // 播放器比圖庫先好的話，那時還不知道從哪裡播，這裡補跳一次
