@@ -46,7 +46,7 @@ class LibraryRepoReadTest {
     }
 
     @Test
-    fun 查全部storyboard格子跨影片() = runTest {
+    fun 查全部照片跨影片含手動補圖() = runTest {
         db.videoDao().upsert(VideoEntity("v1", "t", "c", "2026-01-01T00:00:00Z", 600, "public", null, 1L))
         db.videoDao().upsert(VideoEntity("v2", "t", "c", "2026-01-01T00:00:00Z", 600, "public", null, 1L))
         db.shotDao().insert(
@@ -78,10 +78,10 @@ class LibraryRepoReadTest {
             )
         )
 
-        val rows = repo.storyboardShots()
+        val rows = repo.allShots()
 
-        assertEquals(3, rows.size) // manual 的那筆不算
-        assertTrue(rows.all { it.source == "storyboard" })
+        assertEquals(4, rows.size) // 手動補圖也要回填，一起撈
+        assertEquals(1, rows.count { it.source == "manual" })
         assertEquals(setOf("v1", "v2"), rows.map { it.videoId }.toSet())
     }
 

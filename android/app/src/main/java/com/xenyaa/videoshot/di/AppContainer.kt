@@ -236,11 +236,6 @@ class AppContainer(context: Context) : AppRootDeps {
                     youtube.watchPage(videoId).storyboardSpec?.let { Storyboard.parse(it) }
                 }
             },
-            harvestRelocated = { videoId, spec, targetLevel, sourceLevel, frames ->
-                sheetHarvester.harvestRelocated(videoId, spec, targetLevel, sourceLevel, frames) {
-                    youtube.watchPage(videoId).storyboardSpec?.let { Storyboard.parse(it) }
-                }
-            },
             io = Dispatchers.IO,
             nowSec = { System.currentTimeMillis() / 1000 },
             onVideoDone = { thumbRevision.update { it + 1 } },
