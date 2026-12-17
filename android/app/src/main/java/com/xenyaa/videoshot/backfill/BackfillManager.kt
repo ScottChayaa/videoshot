@@ -165,6 +165,8 @@ class BackfillManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // 分不出原因：這支排到後面，不然冷卻完又先挑它、每次都在它這裡停（規格第七節「分不出原因」）
+                runCatching { markRetryOrGiveUp(videoEntries) }
                 return@withContext BackfillRunResult.Paused(cooldown.stop(nowSec()))
             }
             onVideoDone()
@@ -174,12 +176,16 @@ class BackfillManager(
         BackfillRunResult.Idle
     }
 
-    /** 帳號頁的進度：最新的 [autoLimit] 張裡有圖的（自己的檔、或頂著的格在）；「無法取回」算全部 */
+    /**
+     * 帳號頁的進度：最新的 [autoLimit] 張裡有圖的（自己的檔、或頂著的格在）；
+     * 抓不回來（lost）與等截圖（capture）的不算進分母，不然進度永遠到不了頂。「無法取回」算全部
+     */
     suspend fun progress(): BackfillProgress = withContext(io) {
         val shots = newest()
         val rows = cacheRepo.thumbStates(shots.map { it.id }).associateBy { it.shotId }
-        val done = shots.count { ownFileExists(it) || rows[it.id]?.let(::usedFileExists) == true }
-        BackfillProgress(done = done, total = shots.size, lostCount = cacheRepo.countByState("lost"))
+        val hasPicture = shots.filter { ownFileExists(it) || rows[it.id]?.let(::usedFileExists) == true }.map { it.id }.toSet()
+        val waiting = shots.count { it.id !in hasPicture && rows[it.id]?.state !in setOf("lost", "capture") }
+        BackfillProgress(done = hasPicture.size, total = hasPicture.size + waiting, lostCount = cacheRepo.countByState("lost"))
     }
 
     /** 【稍後重試】：全部 lost 的照片重設成 missing。 */

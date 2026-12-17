@@ -93,10 +93,8 @@ fun ThumbsUsageScreen(
             }
             VsSettingNote("已收藏的縮圖沒有容量上限；這裡只顯示目前佔用的空間。")
 
-            // 條件是「還有沒做完的」，不是「total > 0」——`BackfillProgress.total` 是
-            // ok ＋ missing，而 ok 會一直累積（取圖精靈每裁成功一張也寫一列 ok），所以
-            // 一般裝置上 total > 0 是永久成立的，用它當條件會讓「縮圖回填中 N / N」永遠
-            // 掛在畫面上（全分支最終審查 Important 發現）。
+            // 條件是「還有沒做完的」，不是「total > 0」——`BackfillProgress.total` 是最新那幾張裡
+            // 有圖＋還在等的，都補好時 total == done，用 total > 0 當條件會讓「縮圖回填中 N / N」永遠掛著
             if (backfillProgress.total > backfillProgress.done) {
                 VsSettingGroup {
                     Column(

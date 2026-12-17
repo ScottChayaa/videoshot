@@ -357,6 +357,25 @@ class BackfillManagerTest {
         assertEquals(1, cooldown.stops)
     }
 
+    /** 審查抓到：每次都在同一支出錯的話，冷卻完又先挑它，其他照片永遠補不到 */
+    @Test
+    fun 例外那支冷卻完不再先挑() = runTest {
+        library = ShotsLibrary(listOf(dec, aug))
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        watchPageAnswer = { videoId ->
+            if (videoId == "a-dec") throw IllegalStateException("這支每次都壞")
+            WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null)
+        }
+
+        manager().runBatch()
+        cooldown.untilSec = 0L // 冷卻結束
+        manager().runBatch()
+
+        assertEquals(listOf("a-dec", "b-aug"), fetched)
+        assertTrue(cache.thumbState(1)!!.nextTryAt > now)
+    }
+
     @Test
     fun 補完一支就歸零() = runTest {
         library = ShotsLibrary(listOf(shotRow(1, "v1", 0, 1)))
@@ -421,6 +440,22 @@ class BackfillManagerTest {
         thumbs.existing += ThumbKey("b-aug", 3, 0)
         val all = manager(autoLimit = 2).progress()
         assertEquals(all.total, all.done)
+    }
+
+    /** 審查抓到：最新的裡有抓不回來或等截圖的，進度永遠到不了頂，帳號頁一直掛著「回填中」 */
+    @Test
+    fun 進度不算抓不回來與等截圖的() = runTest {
+        library = ShotsLibrary(listOf(dec, aug, jun))
+        cache = FakeCacheRepo()
+        cache.putThumbStates(
+            listOf(
+                ThumbStateEntity(2, "b-aug", 3, 0, "lost", 6, 0L, "video_unavailable"),
+                ThumbStateEntity(3, "c-jun", null, null, "capture", 0, 0L, null),
+            )
+        )
+        thumbs = FakeThumbs(mutableSetOf(ThumbKey("a-dec", 3, 0)))
+
+        assertEquals(BackfillProgress(done = 1, total = 1, lostCount = 1), manager().progress())
     }
 
     @Test
