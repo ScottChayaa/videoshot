@@ -59,4 +59,17 @@ class HdRulesTest {
         assertFalse(HdState.OK.wantsCapture())
         assertFalse(HdState.SKIP.wantsCapture())
     }
+
+    @Test
+    fun 縮小取每一格蓋到的平均() {
+        // 4×2 → 2×1：左邊是 0、10、40、50 的平均，右邊是 20、30、60、70 的平均
+        val gray = intArrayOf(0, 10, 20, 30, 40, 50, 60, 70)
+        assertEquals(listOf(25, 45), shrinkGray(gray, 4, 2, 2, 1).toList())
+    }
+
+    @Test
+    fun 縮小倍數不是整數也蓋得滿() {
+        // 3×1 → 2×1：第一格蓋第 0 點，第二格蓋第 1、2 點
+        assertEquals(listOf(9, 30), shrinkGray(intArrayOf(9, 20, 40), 3, 1, 2, 1).toList())
+    }
 }

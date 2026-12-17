@@ -89,3 +89,25 @@ fun meanAbsDiff(a: IntArray, b: IntArray): Double {
     for (i in a.indices) sum += kotlin.math.abs(a[i] - b[i])
     return sum.toDouble() / a.size
 }
+
+/**
+ * 灰階圖用區塊平均縮小：每個目標點取它蓋到的來源點平均。
+ * 不用 Android 的雙線性縮：一次縮 7 倍只取附近四個點，雜訊會把同一格算成「不像」
+ * （2026-12-17 實機：直式影片同一格直接縮 13.1、區塊平均 9.9；橫式 6.9～9.4 降到 5.2～6.2）
+ */
+fun shrinkGray(gray: IntArray, width: Int, height: Int, toWidth: Int, toHeight: Int): IntArray {
+    require(gray.size == width * height && toWidth in 1..width && toHeight in 1..height)
+    val out = IntArray(toWidth * toHeight)
+    for (j in 0 until toHeight) {
+        val y0 = j * height / toHeight
+        val y1 = maxOf(y0 + 1, (j + 1) * height / toHeight)
+        for (i in 0 until toWidth) {
+            val x0 = i * width / toWidth
+            val x1 = maxOf(x0 + 1, (i + 1) * width / toWidth)
+            var sum = 0L
+            for (y in y0 until y1) for (x in x0 until x1) sum += gray[y * width + x]
+            out[j * toWidth + i] = (sum / ((y1 - y0) * (x1 - x0))).toInt()
+        }
+    }
+    return out
+}

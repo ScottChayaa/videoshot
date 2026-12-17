@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import com.xenyaa.videoshot.capture.encodeManualWebp
 import com.xenyaa.videoshot.core.hd.meanAbsDiff
+import com.xenyaa.videoshot.core.hd.shrinkGray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -52,14 +53,12 @@ class BitmapHdCodec : HdCodec {
         )
     }
 
-    /** 兩張轉灰階、720p 縮成小圖的尺寸再比；小圖解不開就不比 */
+    /** 兩張轉灰階、720p 用區塊平均縮成小圖的尺寸再比；小圖解不開就不比 */
     private fun diffWith(ownSmall: File, hd: Bitmap): Double? {
         val small = BitmapFactory.decodeFile(ownSmall.path) ?: return null
-        val shrunk = Bitmap.createScaledBitmap(hd, small.width, small.height, true)
         return try {
-            meanAbsDiff(gray(small), gray(shrunk))
+            meanAbsDiff(gray(small), shrinkGray(gray(hd), hd.width, hd.height, small.width, small.height))
         } finally {
-            if (shrunk !== hd) shrunk.recycle()
             small.recycle()
         }
     }
