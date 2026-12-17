@@ -145,11 +145,11 @@ class HdCapture(
         val row = cache.thumbState(shot.id)
         val prev = HdState.of(row?.hdState)
         if (!prev.wantsCapture()) return
-        val base = row ?: ThumbStateEntity(shot.id, shot.videoId, shot.sbLevel, shot.frameIndex, "missing", 0, nowSec(), null)
+        val base = { row ?: newRow(shot) }
         val page = pageOf(shot.videoId)
         val meta = when (hdPageDecision(page.result, page.meta?.playableInEmbed)) {
-            HdPageDecision.UNPLAYABLE -> return record(base, HdState.UNPLAYABLE, row?.hdSeenAt)
-            HdPageDecision.SKIP -> return record(base, HdState.SKIP, row?.hdSeenAt)
+            HdPageDecision.UNPLAYABLE -> return record(base(), HdState.UNPLAYABLE, row?.hdSeenAt)
+            HdPageDecision.SKIP -> return record(base(), HdState.SKIP, row?.hdSeenAt)
             HdPageDecision.GIVE_UP -> return
             HdPageDecision.CAPTURE -> page.meta!!
         }
@@ -161,11 +161,11 @@ class HdCapture(
         r.grabbed = true
         val images = codec.process(jpeg, thumbs.ownFileOf(shot)?.takeIf { it.exists() }) ?: return
         val next = hdStateAfterCapture(prev, images.diff)
-        if (next != HdState.OK) return record(base, next, row?.hdSeenAt)
+        if (next != HdState.OK) return record(base(), next, row?.hdSeenAt)
         if (!shotExists(shot.id)) return
         val bytes = thumbs.writeHd(shot.videoId, shot.id, images.hdWebp)
         thumbs.writeSmall(shot, images.smallWebp)
-        cache.setHd(base, HdState.OK.db, nowSec(), bytes)
+        cache.setHd(base(), HdState.OK.db, nowSec(), bytes)
         if (prev == HdState.UNPLAYABLE) cache.hdUnplayableToNone(shot.videoId)
         _written.emit(shot.id)
     }
@@ -185,6 +185,14 @@ class HdCapture(
     private suspend fun record(base: ThumbStateEntity, state: HdState, seenAt: Long?) {
         if (shotExists(base.shotId)) cache.setHd(base, state.db, seenAt, 0)
     }
+
+    /** 還沒有列時照回填的寫法補一列：自己的小圖在就是有圖，不在才是待補 */
+    private fun newRow(shot: ShotRow): ThumbStateEntity =
+        if (thumbs.ownFileOf(shot)?.exists() == true) {
+            ThumbStateEntity(shot.id, shot.videoId, shot.sbLevel, shot.frameIndex, "ok", 0, 0, null)
+        } else {
+            ThumbStateEntity(shot.id, shot.videoId, shot.sbLevel, shot.frameIndex, "missing", 0, nowSec(), null)
+        }
 
     private suspend fun pageOf(videoId: String): WatchPage =
         pages[videoId] ?: watchPage(videoId).also { if (it.meta != null) pages[videoId] = it }

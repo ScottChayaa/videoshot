@@ -125,6 +125,22 @@ class HdCaptureTest {
     }
 
     @Test
+    fun 沒有列時照實記小圖的狀態() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        e.ownSmall(a)
+        e.codec.diff = 30.0
+        e.pages["v2"] = page("v2", embed = false)
+        e.capture.view(a)
+        settle()
+        e.capture.view(shot(2, "v2"))
+        settle()
+        // 自己的小圖在：跟回填一樣當成有圖，不留一列「待補」
+        assertEquals("ok", e.cache.thumbState(1)!!.state)
+        assertEquals("missing", e.cache.thumbState(2)!!.state)
+    }
+
+    @Test
     fun 小圖是頂著用的不比直接換() = runTest {
         val e = Env(this)
         e.capture.view(shot(1, "v1"))
