@@ -92,6 +92,51 @@ class CacheRepoTest {
     }
 
     @Test
+    fun 回填寫回舊列不蓋掉720p狀態() = runTest {
+        val row = ThumbStateEntity(1L, "v1", 3, 0, "missing", 0, 100L, null)
+        repo.putThumbStates(listOf(row))
+        repo.setHd(row, "ok", 100L, 64_000L)
+        // 回填手上拿的是截圖寫入之前讀到的舊列
+        repo.putThumbStates(listOf(row.copy(state = "lost", lostReason = "retries_exhausted")))
+        val got = repo.thumbState(1L)!!
+        assertEquals("lost", got.state)
+        assertEquals("ok", got.hdState)
+        assertEquals(64_000L, got.hdBytes)
+        assertEquals(100L, got.hdSeenAt)
+    }
+
+    @Test
+    fun 沒有那一列時setHd插入base() = runTest {
+        repo.setHd(ThumbStateEntity(7L, "v2", 2, 5, "missing", 0, 50L, null), "unplayable", null, 0L)
+        val got = repo.thumbState(7L)!!
+        assertEquals("v2", got.videoId)
+        assertEquals(5, got.frameIndex)
+        assertEquals("missing", got.state)
+        assertEquals("unplayable", got.hdState)
+    }
+
+    @Test
+    fun 同支影片不能播改回沒有() = runTest {
+        val base = ThumbStateEntity(1L, "v1", 3, 0, "ok", 0, 0L, null)
+        repo.putThumbStates(listOf(base, base.copy(shotId = 2L), base.copy(shotId = 3L), base.copy(shotId = 4L, videoId = "v9")))
+        repo.setHd(base, "unplayable", null, 0L)
+        repo.setHd(base.copy(shotId = 2L), "unplayable", null, 0L)
+        repo.setHd(base.copy(shotId = 3L), "skip", null, 0L)
+        repo.setHd(base.copy(shotId = 4L, videoId = "v9"), "unplayable", null, 0L)
+        repo.hdUnplayableToNone("v1")
+        assertEquals(listOf("none", "none", "skip", "unplayable"), (1L..4L).map { repo.thumbState(it)!!.hdState })
+    }
+
+    @Test
+    fun 更新最後看過時間() = runTest {
+        val row = ThumbStateEntity(1L, "v1", 3, 0, "ok", 0, 0L, null)
+        repo.putThumbStates(listOf(row))
+        repo.setHd(row, "ok", 10L, 5L)
+        repo.touchHdSeen(1L, 99L)
+        assertEquals(99L, repo.thumbState(1L)!!.hdSeenAt)
+    }
+
+    @Test
     fun 刪掉一支影片的縮圖狀態() = runTest {
         repo.putThumbStates(listOf(ThumbStateEntity(1L, "v1", 3, 0, "missing", 0, 0L, null)))
         repo.forgetVideoThumbs("v1")

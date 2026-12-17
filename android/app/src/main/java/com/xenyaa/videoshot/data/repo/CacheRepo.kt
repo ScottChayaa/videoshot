@@ -16,6 +16,18 @@ import kotlinx.coroutines.flow.Flow
  */
 interface CacheRepo {
     suspend fun putThumbStates(states: List<ThumbStateEntity>)
+
+    /**
+     * 只改這張照片的 720p 三欄（規格第七節「每張照片的 720p 狀態」）；那張照片還沒有列時先插入 [base]，
+     * 再寫這三欄。[base] 的其他欄位照回填新列的寫法給（`missing`、照片自己的格）
+     */
+    suspend fun setHd(base: ThumbStateEntity, hdState: String, seenAt: Long?, bytes: Long)
+
+    /** 點開時更新 720p 的最後看過時間 */
+    suspend fun touchHdSeen(shotId: Long, seenAt: Long)
+
+    /** 同一支影片截成功一張：其他記成「影片不能播」的改回「沒有」 */
+    suspend fun hdUnplayableToNone(videoId: String)
     suspend fun thumbState(shotId: Long): ThumbStateEntity?
     /** 這幾張照片的列（沒有列的不回）：回填只看候選的那幾張 */
     suspend fun thumbStates(shotIds: List<Long>): List<ThumbStateEntity>

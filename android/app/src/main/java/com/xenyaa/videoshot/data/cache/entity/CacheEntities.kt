@@ -35,6 +35,21 @@ data class ThumbStateEntity(
 )
 
 /**
+ * `thumb_state` 裡小圖那幾欄（不含 `hd_*`）。回填寫回時只更新這幾欄：
+ * 回填是整批讀出來、改完再寫回，中間截圖工作寫的 720p 狀態才不會被手上的舊列蓋掉
+ */
+data class ThumbSmallPart(
+    @ColumnInfo(name = "shot_id") val shotId: Long,
+    @ColumnInfo(name = "video_id") val videoId: String,
+    @ColumnInfo(name = "sb_level") val sbLevel: Int?,
+    @ColumnInfo(name = "frame_index") val frameIndex: Int?,
+    @ColumnInfo(name = "state") val state: String,
+    @ColumnInfo(name = "attempts") val attempts: Int,
+    @ColumnInfo(name = "next_try_at") val nextTryAt: Long,
+    @ColumnInfo(name = "lost_reason") val lostReason: String?,
+)
+
+/**
  * 取圖精靈草稿。**永遠只有一列**（最近一支影片）—— 用固定主鍵達成，
  * 存新的就覆蓋舊的，不必先刪再插。
  */

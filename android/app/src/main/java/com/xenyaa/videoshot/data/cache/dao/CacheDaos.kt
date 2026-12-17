@@ -2,12 +2,15 @@ package com.xenyaa.videoshot.data.cache.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import androidx.room.Upsert
 import com.xenyaa.videoshot.data.cache.entity.DraftEntity
 import com.xenyaa.videoshot.data.cache.entity.EditDraftEntity
 import com.xenyaa.videoshot.data.cache.entity.EditTaskEntity
 import com.xenyaa.videoshot.data.cache.entity.FacetRecentEntity
+import com.xenyaa.videoshot.data.cache.entity.ThumbSmallPart
 import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -48,6 +51,24 @@ interface ThumbStateDao {
 
     @Query("DELETE FROM thumb_state")
     suspend fun clear()
+
+    /** 新列整列寫入；已經有的列不動（交給 [updateSmall]） */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(states: List<ThumbStateEntity>)
+
+    /** 只更新小圖那幾欄，不碰 `hd_*` */
+    @Update(entity = ThumbStateEntity::class)
+    suspend fun updateSmall(parts: List<ThumbSmallPart>)
+
+    /** 只改 720p 三欄；回傳改到幾列（0＝那張照片還沒有列） */
+    @Query("UPDATE thumb_state SET hd_state = :hdState, hd_seen_at = :seenAt, hd_bytes = :bytes WHERE shot_id = :shotId")
+    suspend fun setHd(shotId: Long, hdState: String, seenAt: Long?, bytes: Long): Int
+
+    @Query("UPDATE thumb_state SET hd_seen_at = :seenAt WHERE shot_id = :shotId")
+    suspend fun touchHdSeen(shotId: Long, seenAt: Long)
+
+    @Query("UPDATE thumb_state SET hd_state = 'none' WHERE video_id = :videoId AND hd_state = 'unplayable'")
+    suspend fun hdUnplayableToNone(videoId: String)
 }
 
 @Dao

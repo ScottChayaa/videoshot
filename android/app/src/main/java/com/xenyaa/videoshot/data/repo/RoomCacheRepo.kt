@@ -10,6 +10,7 @@ import com.xenyaa.videoshot.data.cache.entity.DraftEntity
 import com.xenyaa.videoshot.data.cache.entity.EditDraftEntity
 import com.xenyaa.videoshot.data.cache.entity.EditTaskEntity
 import com.xenyaa.videoshot.data.cache.entity.FacetRecentEntity
+import com.xenyaa.videoshot.data.cache.entity.ThumbSmallPart
 import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
 import com.xenyaa.videoshot.data.repo.model.EditTask
 import com.xenyaa.videoshot.data.repo.model.EditTaskState
@@ -27,8 +28,38 @@ class RoomCacheRepo(
     private val io: CoroutineDispatcher,
 ) : CacheRepo {
 
+    /** 新列整列寫；已經有的列只寫小圖那幾欄，不蓋掉截圖工作同時寫的 `hd_*` */
     override suspend fun putThumbStates(states: List<ThumbStateEntity>) = withContext(io) {
-        db.thumbStateDao().upsertAll(states)
+        db.useWriterConnection { transactor ->
+            transactor.withTransaction(Transactor.SQLiteTransactionType.IMMEDIATE) {
+                val dao = db.thumbStateDao()
+                dao.insertIgnore(states)
+                dao.updateSmall(
+                    states.map {
+                        ThumbSmallPart(it.shotId, it.videoId, it.sbLevel, it.frameIndex, it.state, it.attempts, it.nextTryAt, it.lostReason)
+                    }
+                )
+            }
+        }
+    }
+
+    override suspend fun setHd(base: ThumbStateEntity, hdState: String, seenAt: Long?, bytes: Long) = withContext(io) {
+        db.useWriterConnection { transactor ->
+            transactor.withTransaction(Transactor.SQLiteTransactionType.IMMEDIATE) {
+                val dao = db.thumbStateDao()
+                if (dao.setHd(base.shotId, hdState, seenAt, bytes) == 0) {
+                    dao.insertIgnore(listOf(base.copy(hdState = hdState, hdSeenAt = seenAt, hdBytes = bytes)))
+                }
+            }
+        }
+    }
+
+    override suspend fun touchHdSeen(shotId: Long, seenAt: Long) = withContext(io) {
+        db.thumbStateDao().touchHdSeen(shotId, seenAt)
+    }
+
+    override suspend fun hdUnplayableToNone(videoId: String) = withContext(io) {
+        db.thumbStateDao().hdUnplayableToNone(videoId)
     }
 
     override suspend fun thumbState(shotId: Long): ThumbStateEntity? =

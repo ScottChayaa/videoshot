@@ -33,8 +33,24 @@ open class FakeCacheRepo : CacheRepo {
     private val tasks = MutableStateFlow<List<EditTask>>(emptyList())
     private var nextTaskId = 1L
 
+    /** 同正式版：已經有的列只換小圖那幾欄，`hd_*` 留著 */
     override suspend fun putThumbStates(states: List<ThumbStateEntity>) {
-        states.forEach { this.states[it.shotId] = it }
+        states.forEach { new ->
+            val old = this.states[new.shotId]
+            this.states[new.shotId] = old?.let { new.copy(hdState = it.hdState, hdSeenAt = it.hdSeenAt, hdBytes = it.hdBytes) } ?: new
+        }
+    }
+
+    override suspend fun setHd(base: ThumbStateEntity, hdState: String, seenAt: Long?, bytes: Long) {
+        states[base.shotId] = (states[base.shotId] ?: base).copy(hdState = hdState, hdSeenAt = seenAt, hdBytes = bytes)
+    }
+
+    override suspend fun touchHdSeen(shotId: Long, seenAt: Long) {
+        states[shotId]?.let { states[shotId] = it.copy(hdSeenAt = seenAt) }
+    }
+
+    override suspend fun hdUnplayableToNone(videoId: String) {
+        states.replaceAll { _, s -> if (s.videoId == videoId && s.hdState == "unplayable") s.copy(hdState = "none") else s }
     }
 
     override suspend fun thumbState(shotId: Long): ThumbStateEntity? = states[shotId]
