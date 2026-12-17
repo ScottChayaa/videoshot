@@ -1,0 +1,346 @@
+package com.xenyaa.videoshot.hd
+
+import com.xenyaa.videoshot.core.youtube.FetchResult
+import com.xenyaa.videoshot.core.youtube.VideoMeta
+import com.xenyaa.videoshot.core.youtube.WatchPage
+import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
+import com.xenyaa.videoshot.data.repo.FakeCacheRepo
+import com.xenyaa.videoshot.data.repo.model.ShotRow
+import com.xenyaa.videoshot.player.FakeClipPlayer
+import com.xenyaa.videoshot.thumbs.FileThumbs
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class HdCaptureTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val hdBytes = ByteArray(100) { 2 }
+    private val smallBytes = ByteArray(10) { 3 }
+
+    /** 假的轉檔：照正式版的規則，沒有自己的小圖就不比（diff 給 null）；[gate] 不是 null 時等它才回 */
+    private inner class FakeCodec : HdCodec {
+        var diff: Double? = 8.0
+        var gate: CompletableDeferred<Unit>? = null
+        val seenOwn = mutableListOf<File?>()
+        override suspend fun process(jpeg: ByteArray, ownSmall: File?): HdImages {
+            seenOwn += ownSmall
+            gate?.await()
+            return HdImages(hdBytes, smallBytes, if (ownSmall == null) null else diff)
+        }
+    }
+
+    private inner class Env(scope: TestScope) {
+        val player = FakeClipPlayer().apply {
+            grabJpeg = byteArrayOf(1)
+            frameJpeg = byteArrayOf(9, 9)
+        }
+        val slot = HdPlayerSlot(scope)
+        val pages = mutableMapOf<String, WatchPage>()
+        val fetched = mutableListOf<String>()
+        val thumbs = FileThumbs(
+            File(tmp.root, "thumbs"),
+            StandardTestDispatcher(scope.testScheduler),
+            hdRoot = File(tmp.root, "hd720"),
+        )
+        val cache = FakeCacheRepo()
+        val codec = FakeCodec()
+        val deleted = mutableSetOf<Long>()
+        val written = mutableListOf<Long>()
+        val capture = HdCapture(
+            scope = scope,
+            slot = slot,
+            watchPage = { id -> fetched += id; pages[id] ?: page(id) },
+            thumbs = thumbs,
+            cache = cache,
+            codec = codec,
+            shotExists = { it !in deleted },
+            nowSec = { 1_000L },
+        )
+
+        init {
+            // 扮演 HdPlayerHost
+            scope.backgroundScope.launch { slot.wanted.collect { slot.attach(if (it) player else null) } }
+            scope.backgroundScope.launch { capture.written.collect { written += it } }
+            scope.runCurrent()
+        }
+
+        fun ownSmall(s: ShotRow, bytes: ByteArray = byteArrayOf(5)) {
+            thumbs.ownFileOf(s)!!.apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+        }
+
+        suspend fun hdState(id: Long): String = cache.thumbState(id)?.hdState ?: "none"
+
+        fun hdExists(s: ShotRow): Boolean = thumbs.hdFileOf(s.videoId, s.id).exists()
+
+        fun loads(): List<String> = player.calls.filter { it.startsWith("load:") }
+    }
+
+    /** 讓工作跑完：advanceUntilIdle 不跑 backgroundScope 裡扮演 HdPlayerHost 的那段，改成往前推夠久的時間 */
+    private fun TestScope.settle() {
+        advanceTimeBy(60_000)
+        runCurrent()
+    }
+
+    private fun shot(id: Long, video: String, at: Double = 30.0) =
+        ShotRow(id, video, at, "storyboard", 3, 2, "2026-01-01", null, null)
+
+    private fun page(id: String, embed: Boolean = true) =
+        WatchPage(FetchResult.OK, VideoMeta(id, "t", "c", "2020-01-01", 600, "public", embed), "spec")
+
+    private fun failed(result: FetchResult) = WatchPage(result, null, null)
+
+    @Test
+    fun 截到而且像_存720p與小圖並通知() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        e.ownSmall(a)
+        e.capture.view(a)
+        settle()
+        val hd = e.thumbs.hdFileOf("v1", 1)
+        assertArrayEquals(hdBytes, hd.readBytes())
+        assertArrayEquals(smallBytes, e.thumbs.ownFileOf(a)!!.readBytes())
+        val row = e.cache.thumbState(1)!!
+        assertEquals("ok", row.hdState)
+        assertEquals(hd.length(), row.hdBytes)
+        assertEquals(1_000L, row.hdSeenAt)
+        assertEquals(listOf(1L), e.written)
+        assertTrue("limit720" in e.player.calls)
+    }
+
+    @Test
+    fun 小圖是頂著用的不比直接換() = runTest {
+        val e = Env(this)
+        e.capture.view(shot(1, "v1"))
+        settle()
+        assertEquals(listOf<File?>(null), e.codec.seenOwn)
+        assertEquals("ok", e.hdState(1))
+    }
+
+    @Test
+    fun 不像一次記下來兩張都不存() = runTest {
+        val e = Env(this)
+        e.codec.diff = 30.0
+        val a = shot(1, "v1")
+        e.ownSmall(a, byteArrayOf(5))
+        e.capture.view(a)
+        settle()
+        assertEquals("unlike_once", e.hdState(1))
+        assertFalse(e.hdExists(a))
+        assertArrayEquals(byteArrayOf(5), e.thumbs.ownFileOf(a)!!.readBytes())
+        assertTrue(e.written.isEmpty())
+    }
+
+    @Test
+    fun 不能嵌入記不截_不開播放器() = runTest {
+        val e = Env(this)
+        e.pages["v1"] = page("v1", embed = false)
+        e.capture.view(shot(1, "v1"))
+        settle()
+        assertEquals("skip", e.hdState(1))
+        assertTrue(e.loads().isEmpty())
+    }
+
+    @Test
+    fun 影片不能播記下來_之後截成功同支其他張改回沒有() = runTest {
+        val e = Env(this)
+        e.pages["v1"] = failed(FetchResult.VIDEO_UNAVAILABLE)
+        e.capture.view(shot(1, "v1"))
+        settle()
+        e.capture.view(shot(2, "v1"))
+        settle()
+        assertEquals("unplayable", e.hdState(1))
+        assertEquals("unplayable", e.hdState(2))
+        assertTrue(e.loads().isEmpty())
+
+        e.pages.remove("v1")
+        e.capture.view(shot(1, "v1"))
+        settle()
+        assertEquals("ok", e.hdState(1))
+        assertEquals("none", e.hdState(2))
+    }
+
+    @Test
+    fun 被擋或抓不到什麼都不記() = runTest {
+        val e = Env(this)
+        e.pages["v1"] = failed(FetchResult.RATE_LIMITED)
+        e.pages["v2"] = failed(FetchResult.FETCH_FAILED)
+        e.capture.view(shot(1, "v1"))
+        settle()
+        e.capture.view(shot(2, "v2"))
+        settle()
+        assertNull(e.cache.thumbState(1))
+        assertNull(e.cache.thumbState(2))
+        assertTrue(e.loads().isEmpty())
+    }
+
+    @Test
+    fun 狀態是有或不截就不做() = runTest {
+        val e = Env(this)
+        val base = { id: Long -> ThumbStateEntity(id, "v1", 2, 3, "ok", 0, 0, null) }
+        e.cache.setHd(base(1), "ok", 5, 100)
+        e.cache.setHd(base(2), "skip", null, 0)
+        e.capture.view(shot(1, "v1"))
+        settle()
+        e.capture.view(shot(2, "v1"))
+        settle()
+        assertTrue(e.fetched.isEmpty())
+        assertTrue(e.loads().isEmpty())
+    }
+
+    @Test
+    fun 同一支影片不重抓watch_page() = runTest {
+        val e = Env(this)
+        e.capture.view(shot(1, "v1"))
+        settle()
+        e.capture.view(shot(2, "v1"))
+        settle()
+        assertEquals(listOf("v1"), e.fetched)
+        assertEquals("ok", e.hdState(2))
+    }
+
+    @Test
+    fun 滑過好幾支只截停下的那張() = runTest {
+        val e = Env(this)
+        e.player.readyAfterCue = false
+        val a = shot(1, "v1")
+        val b = shot(2, "v2")
+        val c = shot(3, "v3")
+        e.capture.view(a)
+        advanceTimeBy(500)
+        e.capture.view(b)
+        advanceTimeBy(500)
+        e.capture.view(c)
+        e.player.readyAfterCue = true
+        settle()
+        assertEquals(1, e.player.calls.count { it == "grab" })
+        assertTrue(e.player.calls.indexOf("load:v3") < e.player.calls.indexOf("grab"))
+        assertFalse(e.hdExists(a))
+        assertFalse(e.hdExists(b))
+        assertTrue(e.hdExists(c))
+        assertEquals(listOf(3L), e.written)
+    }
+
+    @Test
+    fun 已經截到的做完才換() = runTest {
+        val e = Env(this)
+        val gate = CompletableDeferred<Unit>()
+        e.codec.gate = gate
+        val a = shot(1, "v1")
+        val b = shot(2, "v2")
+        e.capture.view(a)
+        advanceTimeBy(1_000)
+        assertTrue("grab" in e.player.calls)
+        e.capture.view(b)
+        gate.complete(Unit)
+        settle()
+        assertTrue(e.hdExists(a))
+        assertTrue(e.hdExists(b))
+        assertEquals(listOf(1L, 2L), e.written)
+    }
+
+    @Test
+    fun 同一支影片的下一張不取消手上那張() = runTest {
+        val e = Env(this)
+        e.player.readyAfterCue = false
+        val a = shot(1, "v1", at = 30.0)
+        val b = shot(2, "v1", at = 60.0)
+        e.capture.view(a)
+        advanceTimeBy(500)
+        e.capture.view(b)
+        e.player.readyAfterCue = true
+        settle()
+        assertTrue(e.hdExists(a))
+        assertTrue(e.hdExists(b))
+        assertEquals(listOf("load:v1"), e.loads())
+        assertEquals(listOf(1L, 2L), e.written)
+    }
+
+    @Test
+    fun 截圖途中照片被刪不留檔() = runTest {
+        val e = Env(this)
+        val gate = CompletableDeferred<Unit>()
+        e.codec.gate = gate
+        val a = shot(1, "v1")
+        e.capture.view(a)
+        advanceTimeBy(1_000)
+        e.deleted += 1
+        gate.complete(Unit)
+        settle()
+        assertFalse(e.hdExists(a))
+        assertNull(e.cache.thumbState(1))
+        assertTrue(e.written.isEmpty())
+    }
+
+    @Test
+    fun 暫停時取消_恢復後接著做() = runTest {
+        val e = Env(this)
+        e.player.readyAfterCue = false
+        val a = shot(1, "v1")
+        e.capture.view(a)
+        advanceTimeBy(500)
+        e.capture.setPaused(true)
+        e.player.readyAfterCue = true
+        advanceTimeBy(5_000)
+        assertFalse("grab" in e.player.calls)
+        assertFalse(e.hdExists(a))
+        e.capture.setPaused(false)
+        settle()
+        assertTrue(e.hdExists(a))
+    }
+
+    @Test
+    fun 截圖排在前面且滑走不丟() = runTest {
+        val e = Env(this)
+        e.player.readyAfterCue = false
+        val a = shot(1, "v1")
+        val b = shot(2, "v2")
+        val got = async { e.capture.screenshot(a) }
+        advanceTimeBy(500)
+        e.capture.view(b)
+        e.player.readyAfterCue = true
+        settle()
+        assertArrayEquals(byteArrayOf(9, 9), got.await())
+        assertTrue(e.hdExists(b))
+    }
+
+    @Test
+    fun 截圖遇到不能播回null() = runTest {
+        val e = Env(this)
+        e.pages["v1"] = failed(FetchResult.VIDEO_UNAVAILABLE)
+        e.pages["v2"] = failed(FetchResult.RATE_LIMITED)
+        val one = async { e.capture.screenshot(shot(1, "v1")) }
+        val two = async { e.capture.screenshot(shot(2, "v2")) }
+        settle()
+        assertNull(one.await())
+        assertNull(two.await())
+        assertTrue(e.loads().isEmpty())
+    }
+
+    @Test
+    fun 逾時不記狀態() = runTest {
+        val e = Env(this)
+        e.player.readyAfterCue = false
+        e.capture.view(shot(1, "v1"))
+        advanceTimeBy(15_001)
+        runCurrent()
+        assertEquals("none", e.hdState(1))
+        assertFalse("grab" in e.player.calls)
+    }
+}

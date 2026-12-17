@@ -80,6 +80,8 @@ import com.xenyaa.videoshot.thumbs.FileThumbs
 import com.xenyaa.videoshot.thumbs.HdThumbs
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineScope
+import com.xenyaa.videoshot.hd.BitmapHdCodec
+import com.xenyaa.videoshot.hd.HdCapture
 import com.xenyaa.videoshot.hd.HdPlayerSlot
 import com.xenyaa.videoshot.thumbs.LocalSheetCropper
 import com.xenyaa.videoshot.thumbs.SheetHarvester
@@ -139,6 +141,20 @@ class AppContainer(context: Context) : AppRootDeps {
 
     /** 全 app 一個藏起來的播放器（規格第七節「截圖工作」），由 `MainActivity` 掛在最底層 */
     val hdPlayerSlot: HdPlayerSlot by lazy { HdPlayerSlot(hdScope) }
+
+    /** 截 Lightbox 正在看的那張的 720p、替【截圖】截最高畫質（規格第七節「截圖工作」） */
+    val hdCapture: HdCapture by lazy {
+        HdCapture(
+            scope = hdScope,
+            slot = hdPlayerSlot,
+            watchPage = { youtube.watchPage(it) },
+            thumbs = hdThumbs,
+            cache = cacheRepo,
+            codec = BitmapHdCodec(),
+            shotExists = { libraryRepo.shotById(it) != null },
+            nowSec = { System.currentTimeMillis() / 1000 },
+        )
+    }
 
     val libraryDb: LibraryDatabase by lazy {
         Room.databaseBuilder(
