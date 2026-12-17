@@ -209,7 +209,7 @@ class AppContainer(context: Context) : AppRootDeps {
             cover = coverFetcher::invoke,
             maxEntries = entries,
             revision = thumbRevision,
-            watchPending = { shot -> backfillPriority.show(shot.videoId, shot.eventDate) },
+            watchPending = { shot -> backfillPriority.show(shot) },
         )
     }
 

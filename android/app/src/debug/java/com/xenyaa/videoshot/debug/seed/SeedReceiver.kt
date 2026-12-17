@@ -6,7 +6,6 @@ import android.content.Intent
 import android.util.Log
 import com.xenyaa.videoshot.VideoshotApp
 import com.xenyaa.videoshot.backfill.scheduleBackfill
-import com.xenyaa.videoshot.backfill.scheduleBackfillScan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,7 +28,6 @@ class SeedReceiver : BroadcastReceiver() {
                 val container = (app as VideoshotApp).container
                 val r = SeedImporter(container.libraryRepo, container.shotDeleter::deleteVideo).import(plan)
                 // 假資料要立刻看到縮圖，不等 Wi-Fi
-                scheduleBackfillScan(app)
                 scheduleBackfill(app, allowMobileData = true, replace = true)
                 Log.i("VsSeed", "done shots=${r.shots} folders=${r.folders}")
             } catch (e: Exception) {

@@ -230,10 +230,6 @@ class RoomLibraryRepo(
             changed
         }
 
-    override suspend fun allShots(): List<ShotRow> = withContext(io) {
-        db.shotDao().allShots().map { it.toRow() }
-    }
-
     override suspend fun takenFrameIndexes(videoId: String, level: Int): Set<Int> = withContext(io) {
         db.videoDao().takenFrameIndexes(videoId, level).toSet()
     }

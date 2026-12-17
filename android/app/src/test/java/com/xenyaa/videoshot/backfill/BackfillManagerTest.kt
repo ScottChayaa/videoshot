@@ -8,6 +8,8 @@ import com.xenyaa.videoshot.data.ShotDeleter
 import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
 import com.xenyaa.videoshot.data.repo.FakeCacheRepo
 import com.xenyaa.videoshot.data.repo.FakeLibraryRepo
+import com.xenyaa.videoshot.data.repo.model.Page
+import com.xenyaa.videoshot.core.paging.ShotCursor
 import com.xenyaa.videoshot.data.repo.model.ShotRow
 import com.xenyaa.videoshot.thumbs.HarvestResult
 import com.xenyaa.videoshot.thumbs.ThumbKey
@@ -16,6 +18,7 @@ import com.xenyaa.videoshot.thumbs.ThumbSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,6 +40,14 @@ private class FakeThumbs(val existing: MutableSet<ThumbKey> = mutableSetOf()) : 
     override suspend fun clearManual() = Unit
 }
 
+/** 照片牆的順序（日期新到舊、同日 id 大的先）回最新的那幾張；回填的候選從這裡來 */
+private open class ShotsLibrary(private val shots: List<ShotRow>) : FakeLibraryRepo() {
+    override suspend fun homeFeed(after: ShotCursor?, limit: Int, upToMonth: String?) =
+        Page(shots.sortedWith(compareByDescending<ShotRow> { it.eventDate }.thenByDescending { it.id }).take(limit), null)
+    override suspend fun shotsOfVideo(videoId: String) = shots.filter { it.videoId == videoId }
+    override suspend fun shotById(id: Long) = shots.firstOrNull { it.id == id }
+}
+
 class BackfillManagerTest {
 
     private lateinit var library: FakeLibraryRepo
@@ -54,7 +65,7 @@ class BackfillManagerTest {
     private val priority = BackfillPriority()
     private val fetched = mutableListOf<String>()
 
-    private fun manager(videoGapMs: Long = 0L) = BackfillManager(
+    private fun manager(videoGapMs: Long = 0L, autoLimit: Int = 1_000, videosPerRun: Int = 50) = BackfillManager(
         libraryRepo = library,
         cacheRepo = cache,
         shotDeleter = ShotDeleter(library, thumbs, cache, Dispatchers.IO),
@@ -72,36 +83,41 @@ class BackfillManagerTest {
         videoGapMs = videoGapMs,
         onVideoDone = { videosDone++ },
         priority = priority,
+        autoLimit = autoLimit,
+        videosPerRun = videosPerRun,
     )
 
     private fun okPage() =
         WatchPage(FetchResult.OK, VideoMeta("v1", "t", "c", "2026-01-01T00:00:00Z", 60, "public", true), SPEC_STRING)
 
-    private fun shotRow(id: Long, videoId: String, frameIndex: Int, sbLevel: Int, atSec: Double = 0.0) = ShotRow(
+    private fun shotRow(id: Long, videoId: String, frameIndex: Int, sbLevel: Int, atSec: Double = 0.0, date: String = "2026-01-01") = ShotRow(
         id = id, videoId = videoId, atSec = atSec, source = "storyboard",
-        frameIndex = frameIndex, sbLevel = sbLevel, eventDate = "2026-01-01", place = null, description = null,
+        frameIndex = frameIndex, sbLevel = sbLevel, eventDate = date, place = null, description = null,
     )
 
+    private fun manualRow(id: Long, atSec: Double) = shotRow(id, "v1", 0, 0, atSec).copy(source = "manual", frameIndex = null, sbLevel = null)
+
+    private val dec = shotRow(1, "a-dec", 0, 3, date = "2026-12-01")
+    private val aug = shotRow(2, "b-aug", 0, 3, date = "2026-08-01")
+    private val jun = shotRow(3, "c-jun", 0, 3, date = "2026-06-01")
+
     @Test
-    fun 掃描把缺檔的格子標成missing_已追蹤的不覆蓋() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun allShots() = listOf(shotRow(1, "v1", 0, 3), shotRow(2, "v1", 1, 3))
-        }
+    fun 缺檔又沒列的補一列_已追蹤的lost不動() = runTest {
+        library = ShotsLibrary(listOf(shotRow(1, "v1", 0, 3), shotRow(2, "v1", 1, 3)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(2, "v1", 3, 1, "lost", 6, 0L, "video_unavailable")))
-        thumbs = FakeThumbs() // 兩格都不存在檔案
+        thumbs = FakeThumbs()
+        watchPageAnswer = { WatchPage(FetchResult.FETCH_FAILED, null, null) }
 
-        manager().scanForMissing()
+        manager().runBatch()
 
-        assertEquals("missing", cache.thumbState(1)!!.state)
-        assertEquals("lost", cache.thumbState(2)!!.state) // 已追蹤的沒被掃描蓋掉
+        assertEquals(1, cache.thumbState(1)!!.attempts)
+        assertEquals("lost", cache.thumbState(2)!!.state)
     }
 
     @Test
-    fun 掃描把標成ok但檔案不見的改回missing() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun allShots() = listOf(shotRow(1, "v1", 0, 3), shotRow(2, "v1", 1, 3))
-        }
+    fun 標成ok但檔案不見的改回missing() = runTest {
+        library = ShotsLibrary(listOf(shotRow(1, "v1", 0, 3), shotRow(2, "v1", 1, 3)))
         cache = FakeCacheRepo()
         cache.putThumbStates(
             listOf(
@@ -110,8 +126,9 @@ class BackfillManagerTest {
             )
         )
         thumbs = FakeThumbs(mutableSetOf(ThumbKey("v1", 3, 1))) // 只有第 1 格的檔案還在
+        watchPageAnswer = { WatchPage(FetchResult.FETCH_FAILED, null, null) }
 
-        manager().scanForMissing()
+        manager().runBatch()
 
         assertEquals("missing", cache.thumbState(1)!!.state)
         assertEquals("ok", cache.thumbState(2)!!.state)
@@ -120,34 +137,90 @@ class BackfillManagerTest {
     /** scott 停在 8 月：畫面上的那支先補，再往舊的，最後補比畫面新的（規格第十一節步驟 3） */
     @Test
     fun 先補畫面上的_再從畫面日期往舊補() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun allShots() = listOf(
-                shotRow(1, "a-dec", 0, 3).copy(eventDate = "2026-12-01"),
-                shotRow(2, "b-aug", 0, 3).copy(eventDate = "2026-08-01"),
-                shotRow(3, "c-jun", 0, 3).copy(eventDate = "2026-06-01"),
-            )
-        }
+        library = ShotsLibrary(listOf(dec, aug, jun))
         cache = FakeCacheRepo()
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null) }
-        priority.show("b-aug", "2026-08-01")
+        priority.show(aug)
 
         manager().runBatch()
 
         assertEquals(listOf("b-aug", "c-jun", "a-dec"), fetched)
     }
 
+    @Test
+    fun 只補最新的一千張() = runTest {
+        library = ShotsLibrary(listOf(dec, aug, jun))
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        watchPageAnswer = { WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null) }
+
+        manager(autoLimit = 2).runBatch()
+
+        assertEquals(listOf("a-dec", "b-aug"), fetched)
+        assertNull(cache.thumbState(3))
+    }
+
+    @Test
+    fun 畫面上在等的舊照片也補() = runTest {
+        library = ShotsLibrary(listOf(dec, aug, jun))
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        watchPageAnswer = { WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null) }
+        priority.show(jun)
+
+        manager(autoLimit = 2).runBatch()
+
+        assertEquals(listOf("c-jun", "b-aug", "a-dec"), fetched)
+    }
+
+    @Test
+    fun 跑到一半出現在畫面上的影片下一支就補() = runTest {
+        library = ShotsLibrary(listOf(dec, aug, jun))
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        watchPageAnswer = { videoId ->
+            if (videoId == "a-dec") priority.show(jun)
+            WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null)
+        }
+
+        manager(autoLimit = 2).runBatch()
+
+        assertEquals(listOf("a-dec", "c-jun", "b-aug"), fetched)
+    }
+
+    /** 階段 24 的全圖庫掃描替舊照片寫過的 missing 列：不在候選裡就不補，也不讓工作一直自我重排 */
+    @Test
+    fun 候選以外的舊列不補也不算還有() = runTest {
+        library = ShotsLibrary(listOf(dec, jun))
+        cache = FakeCacheRepo()
+        cache.putThumbStates(listOf(ThumbStateEntity(3, "c-jun", 3, 0, "missing", 0, 0L, null)))
+        thumbs = FakeThumbs(mutableSetOf(ThumbKey("a-dec", 3, 0)))
+
+        val result = manager(autoLimit = 1).runBatch()
+
+        assertEquals(BackfillRunResult.Idle, result)
+        assertEquals(emptyList<String>(), fetched)
+    }
+
+    @Test
+    fun 一次最多補五十支() = runTest {
+        library = ShotsLibrary(listOf(dec, aug, jun))
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        watchPageAnswer = { WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null) }
+
+        val result = manager(videosPerRun = 2).runBatch()
+
+        assertEquals(2, fetched.size)
+        assertEquals(BackfillRunResult.Continued(remaining = true), result)
+    }
+
     /** 畫面上等回填的格子靠這個通知重讀：每支影片處理完叫一次，不論寫好還是判定 lost */
     @Test
     fun 每支影片處理完通知一次() = runTest {
-        library = FakeLibraryRepo()
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3), shotRow(101, "v2", 0, 3)))
         cache = FakeCacheRepo()
-        cache.putThumbStates(
-            listOf(
-                ThumbStateEntity(100, "v1", 3, 0, "missing", 0, 0L, null),
-                ThumbStateEntity(101, "v2", 3, 0, "missing", 0, 0L, null),
-            )
-        )
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null) }
 
@@ -158,9 +231,8 @@ class BackfillManagerTest {
 
     @Test
     fun 影片不存在或沒storyboard直接轉lost() = runTest {
-        library = FakeLibraryRepo()
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 0, 0L, null)))
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null) }
 
@@ -173,7 +245,7 @@ class BackfillManagerTest {
 
     @Test
     fun 網路錯誤增加次數並排入退避() = runTest {
-        library = FakeLibraryRepo()
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 2, 0L, null)))
         thumbs = FakeThumbs()
@@ -189,7 +261,7 @@ class BackfillManagerTest {
 
     @Test
     fun 網路錯誤超過門檻轉lost() = runTest {
-        library = FakeLibraryRepo()
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 5, 0L, null))) // 這次是第 6 次
         thumbs = FakeThumbs()
@@ -204,14 +276,8 @@ class BackfillManagerTest {
 
     @Test
     fun 遇到429整批暫停不繼續處理下一支影片() = runTest {
-        library = FakeLibraryRepo()
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3), shotRow(101, "v2", 0, 3)))
         cache = FakeCacheRepo()
-        cache.putThumbStates(
-            listOf(
-                ThumbStateEntity(100, "v1", 3, 0, "missing", 0, 0L, null),
-                ThumbStateEntity(101, "v2", 3, 0, "missing", 0, 0L, null),
-            )
-        )
         thumbs = FakeThumbs()
         var calls = 0
         watchPageAnswer = { calls++; WatchPage(FetchResult.RATE_LIMITED, null, null) }
@@ -227,9 +293,8 @@ class BackfillManagerTest {
 
     @Test
     fun 頁面結構解析失敗也視同暫停() = runTest {
-        library = FakeLibraryRepo()
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 0, 0L, null)))
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.PARSE_FAILED, null, null) }
 
@@ -238,13 +303,11 @@ class BackfillManagerTest {
 
     @Test
     fun 抓得到就照harvest結果標成ok並清掉失敗計數() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun shotsOfVideo(videoId: String) = listOf(shotRow(1, "v1", 0, 1))
-        }
+        library = ShotsLibrary(listOf(shotRow(1, "v1", 0, 1)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 1, 0, "missing", 2, 0L, null)))
         thumbs = FakeThumbs()
-        watchPageAnswer = { WatchPage(FetchResult.OK, VideoMeta("v1", "t", "c", "2026-01-01T00:00:00Z", 60, "public", true), SPEC_STRING) }
+        watchPageAnswer = { okPage() }
         harvestAnswer = HarvestResult(written = listOf(ThumbKey("v1", 1, 0)), failed = emptyList(), degradedToCover = false)
 
         manager().runBatch()
@@ -256,7 +319,7 @@ class BackfillManagerTest {
 
     @Test
     fun 沒有到期的格子就是閒置() = runTest {
-        library = FakeLibraryRepo()
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 0, now + 999, null)))
         thumbs = FakeThumbs()
@@ -265,23 +328,27 @@ class BackfillManagerTest {
     }
 
     @Test
-    fun 進度是ok與missing的計數lost另外算() = runTest {
-        library = FakeLibraryRepo()
+    fun 進度只算最新的一千張() = runTest {
+        library = ShotsLibrary(listOf(dec, aug, jun))
         cache = FakeCacheRepo()
-        cache.putThumbStates(
-            listOf(
-                ThumbStateEntity(100, "v1", 3, 0, "ok", 0, 0L, null),
-                ThumbStateEntity(101, "v1", 3, 1, "missing", 0, 0L, null),
-                ThumbStateEntity(102, "v1", 3, 2, "lost", 6, 0L, "retries_exhausted"),
-            )
-        )
-        thumbs = FakeThumbs()
+        cache.putThumbStates(listOf(ThumbStateEntity(3, "c-jun", 3, 0, "lost", 6, 0L, "retries_exhausted")))
+        thumbs = FakeThumbs(mutableSetOf(ThumbKey("a-dec", 3, 0)))
 
-        val progress = manager().progress()
+        assertEquals(BackfillProgress(done = 1, total = 2, lostCount = 1), manager(autoLimit = 2).progress())
 
-        assertEquals(1, progress.done)
-        assertEquals(2, progress.total) // ok(1) + missing(1)，不含 lost
-        assertEquals(1, progress.lostCount)
+        thumbs.existing += ThumbKey("b-aug", 3, 0)
+        val all = manager(autoLimit = 2).progress()
+        assertEquals(all.total, all.done)
+    }
+
+    @Test
+    fun 頂著的格在就算有圖() = runTest {
+        library = ShotsLibrary(listOf(manualRow(7, 4.2)))
+        cache = FakeCacheRepo()
+        cache.putThumbStates(listOf(ThumbStateEntity(7, "v1", 1, 4, "ok", 0, 0L, null)))
+        thumbs = FakeThumbs(mutableSetOf(ThumbKey("v1", 1, 4)))
+
+        assertEquals(BackfillProgress(done = 1, total = 1, lostCount = 0), manager().progress())
     }
 
     @Test
@@ -299,10 +366,7 @@ class BackfillManagerTest {
     @Test
     fun 刪除這些收藏只刪lost對應的那幾張shot() = runTest {
         var deletedIds = mutableListOf<Long>()
-        library = object : FakeLibraryRepo() {
-            override suspend fun shotsOfVideo(videoId: String) =
-                if (videoId == "v1") listOf(shotRow(1, "v1", 0, 3), shotRow(2, "v1", 1, 3)) else emptyList()
-            override suspend fun shotById(id: Long) = if (id == 1L) shotRow(1, "v1", 0, 3) else null
+        library = object : ShotsLibrary(listOf(shotRow(1, "v1", 0, 3), shotRow(2, "v1", 1, 3))) {
             override suspend fun deleteShot(id: Long) { deletedIds += id }
         }
         cache = FakeCacheRepo()
@@ -326,7 +390,7 @@ class BackfillManagerTest {
      */
     @Test
     fun 到期格子檔案其實已經存在時直接標成ok不重新下載() = runTest {
-        library = FakeLibraryRepo()
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 2, 0L, null)))
         thumbs = FakeThumbs(mutableSetOf(ThumbKey("v1", 3, 0))) // 檔案已經在
@@ -344,9 +408,7 @@ class BackfillManagerTest {
     /** 同一個 Critical 的第二半：真的進到 harvest、但 harvest 一個字都沒回報的格子也不能放著。 */
     @Test
     fun harvest完全沒回報的格子當失敗處理不會卡在missing() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun shotsOfVideo(videoId: String) = listOf(shotRow(1, "v1", 0, 1))
-        }
+        library = ShotsLibrary(listOf(shotRow(1, "v1", 0, 1)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 1, 0, "missing", 2, 0L, null)))
         thumbs = FakeThumbs()
@@ -363,9 +425,7 @@ class BackfillManagerTest {
     /** harvest 明確回報 failed 的格子照樣走退避（修 Critical 時這條路徑不能被換掉）。 */
     @Test
     fun harvest回報失敗的格子增加次數並排入退避() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun shotsOfVideo(videoId: String) = listOf(shotRow(1, "v1", 0, 1))
-        }
+        library = ShotsLibrary(listOf(shotRow(1, "v1", 0, 1)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 1, 0, "missing", 2, 0L, null)))
         thumbs = FakeThumbs()
@@ -380,32 +440,13 @@ class BackfillManagerTest {
         assertEquals(now + 4 * 86_400L, state.nextTryAt)
     }
 
-    /** 照片已經不在（孤兒列）：算不出要抓哪一格，照樣走退避，不會卡在 missing */
-    @Test
-    fun 照片不在了的列照樣走退避而不是卡住() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun shotsOfVideo(videoId: String): List<ShotRow> = emptyList()
-        }
-        cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 9, 0, "missing", 0, 0L, null)))
-        thumbs = FakeThumbs()
-        watchPageAnswer = { okPage() }
-
-        manager().runBatch()
-
-        assertEquals(1, cache.thumbState(100)!!.attempts)
-    }
-
     /**
      * 同一支影片可能因為兩次取圖之間 YouTube 換過 storyboard spec，而留下不同 `sbLevel` 的照片。
      * level 9 已經不在，拿 level 1 最接近秒數的那一格頂著；兩張都抓同一層，watch page 只抓一次、sheet 一起抓
      */
     @Test
     fun 同一支影片有兩個層級時一起處理但watchpage只抓一次() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun shotsOfVideo(videoId: String) =
-                listOf(shotRow(1, "v1", 0, 1), shotRow(2, "v1", 2, 9, atSec = 4.2))
-        }
+        library = ShotsLibrary(listOf(shotRow(1, "v1", 0, 1), shotRow(2, "v1", 2, 9, atSec = 4.2)))
         cache = FakeCacheRepo()
         cache.putThumbStates(
             listOf(
@@ -432,9 +473,7 @@ class BackfillManagerTest {
     /** 換了一層時拿最接近收藏秒數的那一格頂著，記在 thumb_state（規格第十一節 2b）；照片自己的層級與格號不動 */
     @Test
     fun 換層級時記下頂著的那一格() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun shotsOfVideo(videoId: String) = listOf(shotRow(1, "v1", 2, 9, atSec = 4.2))
-        }
+        library = ShotsLibrary(listOf(shotRow(1, "v1", 2, 9, atSec = 4.2)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 9, 2, "missing", 0, 0L, null)))
         thumbs = FakeThumbs()
@@ -453,9 +492,7 @@ class BackfillManagerTest {
     /** 很短的片只有沒計時的 L0（2026-10-31）：別的層級的照片換算不到 L0 的格子，不可以全都對到第 0 格。 */
     @Test
     fun 層級不見而只剩沒計時的L0時照樣走退避() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun shotsOfVideo(videoId: String) = listOf(shotRow(1, "v1", 2, 3, atSec = 4.2))
-        }
+        library = ShotsLibrary(listOf(shotRow(1, "v1", 2, 3, atSec = 4.2)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 3, 2, "missing", 0, 0L, null)))
         thumbs = FakeThumbs()
@@ -468,18 +505,14 @@ class BackfillManagerTest {
         assertEquals(1, cache.thumbState(1)!!.attempts)
     }
 
-    private fun manualRow(id: Long, atSec: Double) = shotRow(id, "v1", 0, 0, atSec).copy(source = "manual", frameIndex = null, sbLevel = null)
-
-    /** 入庫後、搬檔前被殺：手動補圖沒有 S 檔也沒有列，掃描要把它排進回填 */
+    /** 入庫後、搬檔前被殺：手動補圖沒有 S 檔也沒有列，要補一列排進回填 */
     @Test
-    fun 手動補圖沒有S檔也沒有列時掃描補一列missing() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun allShots() = listOf(manualRow(7, 4.2))
-        }
+    fun 手動補圖沒有S檔也沒有列時補一列missing() = runTest {
+        library = ShotsLibrary(listOf(manualRow(7, 4.2)))
         cache = FakeCacheRepo()
         thumbs = FakeThumbs()
 
-        manager().scanForMissing()
+        manager().runBatch()
 
         val state = cache.thumbState(7)!!
         assertEquals("missing", state.state)
@@ -488,24 +521,20 @@ class BackfillManagerTest {
 
     @Test
     fun 手動補圖有S檔就不排回填() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun allShots() = listOf(manualRow(7, 4.2))
-        }
+        library = ShotsLibrary(listOf(manualRow(7, 4.2)))
         cache = FakeCacheRepo()
         thumbs = FakeThumbs()
         thumbs.manualFileOf("v1", 7).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
 
-        manager().scanForMissing()
+        manager().runBatch()
 
         assertEquals(null, cache.thumbState(7))
+        assertEquals(emptyList<String>(), fetched)
     }
 
     @Test
     fun 手動補圖回填後記下頂著的那一格() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun allShots() = listOf(manualRow(7, 4.2))
-            override suspend fun shotsOfVideo(videoId: String) = listOf(manualRow(7, 4.2))
-        }
+        library = ShotsLibrary(listOf(manualRow(7, 4.2)))
         cache = FakeCacheRepo()
         thumbs = FakeThumbs()
         watchPageAnswer = { okPage() }
@@ -523,9 +552,7 @@ class BackfillManagerTest {
     /** 規格第十一節：沒有逐段縮圖時手動補圖不標 lost，照片牆顯示沙漏，等截圖工作補（階段 27） */
     @Test
     fun 手動補圖沒有逐段縮圖時不標lost() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun shotsOfVideo(videoId: String) = listOf(manualRow(7, 4.2), shotRow(1, "v1", 0, 1))
-        }
+        library = ShotsLibrary(listOf(manualRow(7, 4.2), shotRow(1, "v1", 0, 1)))
         cache = FakeCacheRepo()
         cache.putThumbStates(
             listOf(
@@ -546,14 +573,12 @@ class BackfillManagerTest {
     /** 頂著用的那一格是別張照片自己的檔、而那張被刪了：狀態是 ok 但檔案不在，要重抓 */
     @Test
     fun 頂著的那一格被刪掉時改回missing() = runTest {
-        library = object : FakeLibraryRepo() {
-            override suspend fun allShots() = listOf(manualRow(7, 4.2))
-        }
+        library = ShotsLibrary(listOf(manualRow(7, 4.2)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(7, "v1", 1, 4, "ok", 0, 0L, null)))
         thumbs = FakeThumbs()
 
-        manager().scanForMissing()
+        manager().runBatch()
 
         assertEquals("missing", cache.thumbState(7)!!.state)
     }
@@ -562,9 +587,7 @@ class BackfillManagerTest {
     @Test
     fun 要抓的格檔案已經在也算ok() = runTest {
         val frame = Storyboard.frameAt(LEVEL1, 4.2).frameIndex
-        library = object : FakeLibraryRepo() {
-            override suspend fun shotsOfVideo(videoId: String) = listOf(manualRow(7, 4.2))
-        }
+        library = ShotsLibrary(listOf(manualRow(7, 4.2)))
         cache = FakeCacheRepo()
         cache.putThumbStates(listOf(ThumbStateEntity(7, "v1", null, null, "missing", 0, 0L, null)))
         thumbs = FakeThumbs(mutableSetOf(ThumbKey("v1", LEVEL1.level, frame)))

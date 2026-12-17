@@ -119,6 +119,22 @@ class LibraryScaleBench {
         measure("首頁篩選：抽屜候選＋最近使用排序（全部時間，${allOptions.size} 個、一半用過）") { usage.filterOptions(null).size }
         measure("首頁篩選：抽屜候選＋最近使用排序（2019-12 以前）") { usage.filterOptions("2019-12").size }
         measure("首頁篩選：記錄使用（1 個地點＋1 個標籤）") { usage.markUsed(setOf("宜蘭2"), setOf("標籤1")) }
+        // 回填候選（規格第十一節）：舊做法每次掃整個圖庫、逐張看檔案在不在（還沒算逐張查狀態）；新做法只看最新 1,000 張
+        val thumbDir = File(context.cacheDir, "bench-thumbs")
+        measure("回填候選：舊做法（全部照片逐張看檔案）", repeat = 1) {
+            db.useReaderConnection { c ->
+                c.usePrepared("SELECT video_id, sb_level, frame_index FROM shot") { st ->
+                    var n = 0
+                    while (st.step()) if (!File(thumbDir, "${st.getText(0)}/L${st.getLong(1)}/${st.getLong(2)}.webp").exists()) n++
+                    n
+                }
+            }
+        }
+        measure("回填候選：新做法（最新 1,000 張＋查狀態）") {
+            val newest = repo.homeFeed(null, 1_000).items
+            newest.count { !File(thumbDir, "${it.videoId}/L${it.sbLevel}/${it.frameIndex}.webp").exists() } +
+                cacheRepo.thumbStates(newest.map { it.id }).size
+        }
         cacheDb.close()
         measure("首頁篩選：月份選單（不篩選）") { repo.months().size }
         measure("首頁篩選：月份選單（選 1 個大標籤＋1 個地點）") { repo.monthsMatching(setOf("宜蘭2"), setOf("標籤1")).size }

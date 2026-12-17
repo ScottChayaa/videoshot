@@ -1,5 +1,7 @@
 package com.xenyaa.videoshot.backfill
 
+import com.xenyaa.videoshot.data.repo.model.ShotRow
+
 /**
  * 回填先補哪一支（規格第十一節步驟 3）。縮圖牆上等回填的格子出現時 [show]，換成縮圖或捲走時呼叫回傳的函式。
  *
@@ -7,37 +9,37 @@ package com.xenyaa.videoshot.backfill
  * 下一支才能接著從這一天往舊的補。
  */
 class BackfillPriority {
-    private val shownCount = mutableMapOf<String, Int>()
-    private val shownDate = mutableMapOf<String, String>()
+    /** 畫面上在等回填的照片，同一張可能同時有兩格（照片牆與大圖） */
+    private val shown = mutableMapOf<Long, Pair<ShotRow, Int>>()
     private var lastAnchor: String? = null
 
     @Synchronized
-    fun show(videoId: String, eventDate: String): () -> Unit {
-        shownCount[videoId] = (shownCount[videoId] ?: 0) + 1
-        shownDate[videoId] = maxOf(shownDate[videoId] ?: eventDate, eventDate)
-        lastAnchor = shownDate.values.max()
+    fun show(shot: ShotRow): () -> Unit {
+        shown[shot.id] = shot to (shown[shot.id]?.second ?: 0) + 1
+        lastAnchor = shown.values.maxOf { it.first.eventDate }
         var released = false
         return {
             synchronized(this) {
                 if (!released) {
                     released = true
-                    val left = (shownCount[videoId] ?: 1) - 1
-                    if (left > 0) {
-                        shownCount[videoId] = left
-                    } else {
-                        shownCount.remove(videoId)
-                        shownDate.remove(videoId)
-                    }
+                    val left = (shown[shot.id]?.second ?: 1) - 1
+                    if (left > 0) shown[shot.id] = shot to left else shown.remove(shot.id)
                 }
             }
         }
     }
 
     @Synchronized
-    fun seen(): Seen = Seen(shownCount.keys.toSet(), lastAnchor)
+    fun seen(): Seen {
+        val shots = shown.values.map { it.first }
+        return Seen(shots.map { it.videoId }.toSet(), lastAnchor, shots)
+    }
 
-    /** @param visible 畫面上有格子在等回填的影片；[anchor] 畫面的日期（`yyyy-MM-dd`），還沒看過縮圖牆時是 null */
-    data class Seen(val visible: Set<String>, val anchor: String?)
+    /**
+     * @param visible 畫面上有格子在等回填的影片；[anchor] 畫面的日期（`yyyy-MM-dd`），還沒看過縮圖牆時是 null
+     * @param shots 畫面上在等回填的照片：不在最新那一千張裡也要補
+     */
+    data class Seen(val visible: Set<String>, val anchor: String?, val shots: List<ShotRow> = emptyList())
 }
 
 /**

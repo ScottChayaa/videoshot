@@ -17,8 +17,8 @@ import kotlinx.coroutines.flow.Flow
 interface CacheRepo {
     suspend fun putThumbStates(states: List<ThumbStateEntity>)
     suspend fun thumbState(shotId: Long): ThumbStateEntity?
-    /** 回填作業要處理的：還缺、而且已經到重試時間的。 */
-    suspend fun thumbsDueForRetry(now: Long, limit: Int): List<ThumbStateEntity>
+    /** 這幾張照片的列（沒有列的不回）：回填只看候選的那幾張 */
+    suspend fun thumbStates(shotIds: List<Long>): List<ThumbStateEntity>
     suspend fun forgetVideoThumbs(videoId: String)
     /** 刪掉一張照片的縮圖狀態。不清的話，回填作業會把已經刪掉的那張又抓回來。 */
     suspend fun forgetThumb(shotId: Long)

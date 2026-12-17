@@ -40,14 +40,12 @@ class CacheDbTest {
     }
 
     @Test
-    fun 撈得出到期該重試的缺圖() = runTest {
-        db.thumbStateDao().upsert(state(0).copy(nextTryAt = 100L))
-        db.thumbStateDao().upsert(state(1).copy(nextTryAt = 900L))
-        db.thumbStateDao().upsert(state(2, state = "ok"))
-        db.thumbStateDao().upsert(state(3, state = "lost").copy(lostReason = "retries_exhausted"))
+    fun 只撈指定照片的列() = runTest {
+        db.thumbStateDao().upsert(ThumbStateEntity(1, "v1", 3, 0, "missing", 0, 0L, null))
+        db.thumbStateDao().upsert(ThumbStateEntity(2, "v1", 3, 1, "ok", 0, 0L, null))
+        db.thumbStateDao().upsert(ThumbStateEntity(3, "v1", 3, 2, "lost", 6, 0L, "retries_exhausted"))
 
-        val due = db.thumbStateDao().dueForRetry(now = 500L, limit = 10)
-        assertEquals(listOf(0), due.map { it.frameIndex })
+        assertEquals(listOf(1L, 3L), db.thumbStateDao().byShots(listOf(1L, 3L, 99L)).map { it.shotId }.sorted())
     }
 
     @Test
@@ -81,7 +79,7 @@ class CacheRepoTest {
     @After fun tearDown() { db.close() }
 
     @Test
-    fun 批次寫入縮圖狀態並撈出該重試的() = runTest {
+    fun 批次寫入縮圖狀態並照照片撈回來() = runTest {
         repo.putThumbStates(
             listOf(
                 ThumbStateEntity(1L, "v1", 3, 0, "missing", 0, 100L, null),
@@ -89,7 +87,7 @@ class CacheRepoTest {
                 ThumbStateEntity(3L, "v1", 3, 2, "ok", 0, 0L, null),
             )
         )
-        assertEquals(listOf(0), repo.thumbsDueForRetry(now = 500L, limit = 10).map { it.frameIndex })
+        assertEquals(listOf(0, 2), repo.thumbStates((1L..1200L).filter { it != 2L }).mapNotNull { it.frameIndex }.sorted()) // 超過一批 500 張
         assertEquals("ok", repo.thumbState(3L)!!.state)
     }
 

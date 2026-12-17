@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.backfill
 
+import com.xenyaa.videoshot.data.repo.model.ShotRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -9,6 +10,9 @@ class BackfillPriorityTest {
         "dec" to "2026-12-01", "oct" to "2026-10-01", "aug" to "2026-08-01",
         "jun" to "2026-06-01", "mar" to "2026-03-01",
     )
+
+    private fun shot(id: Long, videoId: String, date: String) =
+        ShotRow(id, videoId, 0.0, "storyboard", 0, 3, date, null, null)
 
     private fun order(visible: Set<String>, anchor: String?): List<String> {
         val left = dates.keys.toMutableList()
@@ -36,13 +40,28 @@ class BackfillPriorityTest {
     @Test
     fun 格子都離開後仍記得畫面日期() {
         val p = BackfillPriority()
-        val a = p.show("aug", "2026-08-01")
-        val b = p.show("aug", "2026-08-03")
-        assertEquals(BackfillPriority.Seen(setOf("aug"), "2026-08-03"), p.seen())
+        val a = p.show(shot(1, "aug", "2026-08-01"))
+        val b = p.show(shot(2, "aug", "2026-08-03"))
+        assertEquals(setOf("aug"), p.seen().visible)
+        assertEquals("2026-08-03", p.seen().anchor)
         a(); a() // 重複呼叫只算一次
         assertEquals(setOf("aug"), p.seen().visible)
         b()
-        assertEquals(BackfillPriority.Seen(emptySet(), "2026-08-03"), p.seen())
+        assertEquals(emptySet<String>(), p.seen().visible)
+        assertEquals("2026-08-03", p.seen().anchor)
+    }
+
+    /** 回填據此把畫面上在等的照片也排進去，不只最新的那一千張 */
+    @Test
+    fun 畫面上在等的照片離開後就不在清單裡() {
+        val p = BackfillPriority()
+        val a = p.show(shot(1, "aug", "2026-08-01"))
+        val b = p.show(shot(2, "jun", "2026-06-01"))
+        assertEquals(listOf(1L, 2L), p.seen().shots.map { it.id }.sorted())
+        a()
+        assertEquals(listOf(2L), p.seen().shots.map { it.id })
+        b()
+        assertEquals(emptyList<ShotRow>(), p.seen().shots)
     }
 
     @Test

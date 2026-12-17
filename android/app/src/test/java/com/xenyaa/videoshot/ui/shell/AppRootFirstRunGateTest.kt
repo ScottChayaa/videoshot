@@ -70,7 +70,7 @@ class AppRootFirstRunGateTest {
     private class FakeCacheRepo : CacheRepo {
         override suspend fun putThumbStates(states: List<ThumbStateEntity>) = Unit
         override suspend fun thumbState(shotId: Long): ThumbStateEntity? = null
-        override suspend fun thumbsDueForRetry(now: Long, limit: Int): List<ThumbStateEntity> = emptyList()
+        override suspend fun thumbStates(shotIds: List<Long>): List<ThumbStateEntity> = emptyList()
         override suspend fun forgetVideoThumbs(videoId: String) = Unit
         override suspend fun forgetThumb(shotId: Long) = Unit
         override suspend fun countByState(state: String): Int = 0

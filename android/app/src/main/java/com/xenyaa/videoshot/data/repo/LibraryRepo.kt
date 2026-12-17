@@ -160,9 +160,6 @@ interface LibraryRepo {
      */
     suspend fun syncVideoTitle(videoId: String, title: String, channelTitle: String): Boolean
 
-    /** 回填掃描用：全部照片（含手動補圖），不分影片、不分頁。 */
-    suspend fun allShots(): List<ShotRow>
-
     /**
      * 這支影片在**某個 storyboard 層級**已經收藏的格號 —— 第二步據此標示鎖定格。
      *

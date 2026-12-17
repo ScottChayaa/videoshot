@@ -23,16 +23,9 @@ interface ThumbStateDao {
     @Query("SELECT COUNT(*) FROM thumb_state WHERE video_id = :videoId")
     suspend fun countOfVideo(videoId: String): Int
 
-    /** 回填作業要處理的：還缺、而且已經到重試時間的。依影片分組交給呼叫端。 */
-    @Query(
-        """
-        SELECT * FROM thumb_state
-        WHERE state = 'missing' AND next_try_at <= :now
-        ORDER BY video_id, shot_id
-        LIMIT :limit
-        """
-    )
-    suspend fun dueForRetry(now: Long, limit: Int): List<ThumbStateEntity>
+    /** 回填的候選那幾張的列；SQLite 一次最多綁 999 個參數，呼叫端要分批 */
+    @Query("SELECT * FROM thumb_state WHERE shot_id IN (:shotIds)")
+    suspend fun byShots(shotIds: List<Long>): List<ThumbStateEntity>
 
     @Query("DELETE FROM thumb_state WHERE video_id = :videoId")
     suspend fun deleteVideo(videoId: String)

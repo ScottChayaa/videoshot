@@ -39,10 +39,7 @@ open class FakeCacheRepo : CacheRepo {
 
     override suspend fun thumbState(shotId: Long): ThumbStateEntity? = states[shotId]
 
-    override suspend fun thumbsDueForRetry(now: Long, limit: Int): List<ThumbStateEntity> =
-        states.values.filter { it.state == "missing" && it.nextTryAt <= now }
-            .sortedWith(compareBy({ it.videoId }, { it.shotId }))
-            .take(limit)
+    override suspend fun thumbStates(shotIds: List<Long>): List<ThumbStateEntity> = shotIds.mapNotNull { states[it] }
 
     override suspend fun forgetVideoThumbs(videoId: String) {
         states.values.filter { it.videoId == videoId }.forEach { states.remove(it.shotId) }

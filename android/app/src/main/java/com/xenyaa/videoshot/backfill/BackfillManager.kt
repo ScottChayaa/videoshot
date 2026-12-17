@@ -28,7 +28,7 @@ sealed interface BackfillRunResult {
     /** 遇到 429 或頁面結構解析失敗（規格第十一節）：整批暫停,呼叫端該回 `Result.retry()` 交給 WorkManager 的退避。 */
     data object Paused : BackfillRunResult
 
-    /** 這次處理了一些，[remaining] 代表還有沒有其他到期的格子在等（呼叫端據此決定要不要接著排下一個 work）。 */
+    /** 這次處理了一些，[remaining] 代表補到 [BackfillManager] 的上限就停、還有到期的在等（呼叫端據此接著排下一個 work） */
     data class Continued(val remaining: Boolean) : BackfillRunResult
 }
 
@@ -40,6 +40,9 @@ sealed interface BackfillRunResult {
  * 每張照片一列 `thumb_state`，記下**用的縮圖格**：自己的層級還在就抓自己的格；
  * 手動補圖、或自己的層級已經不在（兩次取圖之間 YouTube 換過 storyboard spec），拿最接近收藏秒數的那一格頂著
  * （[backfillFrame]）。watch page 每支影片只抓一次，同一層要抓的格子一起交給 [harvest]
+ *
+ * 只補需要的（規格第十一節）：最新的 [autoLimit] 張，加上照片牆上正在等的那幾張（[BackfillPriority]）；
+ * 其他舊照片要捲到才補。一支影片補完才重算下一支，使用者捲到哪裡就先補哪裡
  */
 class BackfillManager(
     private val libraryRepo: LibraryRepo,
@@ -59,19 +62,15 @@ class BackfillManager(
      *  刻意不取名叫 `delay`：那會跟 `kotlinx.coroutines.delay` 頂層函式同名，容易讓人誤讀成自我遞迴。 */
     private val sleep: suspend (Long) -> Unit = { ms -> delay(ms) },
     private val videoGapMs: Long = 3_000L,
-    private val batchLimit: Int = 500,
+    /** 自動補最新的幾張 */
+    private val autoLimit: Int = AUTO_BACKFILL_LIMIT,
+    /** 一次工作最多補幾支影片，補完排下一次工作 */
+    private val videosPerRun: Int = 50,
     /** 一支影片處理完（寫好、或判定抓不回來）就叫一次，讓畫面上還在等回填的格子重讀 */
     private val onVideoDone: () -> Unit = {},
     /** 先補畫面上在等的，再從畫面的日期往舊的補（[pickNextVideo]） */
     private val priority: BackfillPriority = BackfillPriority(),
 ) {
-    /**
-     * 規格第十一節步驟 1：掃 library.db 全部照片，自己的縮圖檔不在的補進 thumb_state。
-     * 已追蹤的不動，只有標成 ok、用的那一格檔案卻不見的改回 missing（thumb_state 由檔案在不在推導）——
-     * 不改的話畫面會一直等一張不會來的圖；頂著用的格可能是別張照片自己的檔，那張被刪了就會這樣
-     */
-    suspend fun scanForMissing(): Unit = withContext(io) { scan(libraryRepo.allShots()) }
-
     private fun ownFileExists(shot: ShotRow): Boolean {
         if (shot.source == "manual") return thumbs.manualFileOf(shot.videoId, shot.id).exists()
         val level = shot.sbLevel ?: return false
@@ -85,53 +84,59 @@ class BackfillManager(
         return thumbs.exists(ThumbKey(row.videoId, level, frameIndex))
     }
 
-    private suspend fun scan(shots: List<ShotRow>) {
+    private suspend fun newest(): List<ShotRow> = libraryRepo.homeFeed(after = null, limit = autoLimit).items
+
+    /**
+     * 候選照片的列對齊檔案（規格第十一節步驟 1）：自己的檔不在又沒有列的補一列 missing；
+     * 標成 ok、用的那一格卻不見的改回 missing——頂著用的格可能是別張照片自己的檔，那張被刪了就會這樣。
+     * 已追蹤的其他列不動。@return 候選照片現在的列
+     */
+    private suspend fun syncRows(shots: List<ShotRow>): List<ThumbStateEntity> {
         val now = nowSec()
-        val toInsert = mutableListOf<ThumbStateEntity>()
+        val rows = cacheRepo.thumbStates(shots.map { it.id }).associateBy { it.shotId }
+        val changed = mutableListOf<ThumbStateEntity>()
         for (shot in shots) {
             if (ownFileExists(shot)) continue
-            val row = cacheRepo.thumbState(shot.id)
+            val row = rows[shot.id]
             when {
-                row == null -> toInsert += ThumbStateEntity(shot.id, shot.videoId, shot.sbLevel, shot.frameIndex, "missing", 0, now, null)
-                row.state == "ok" && !usedFileExists(row) -> toInsert += row.copy(state = "missing", attempts = 0, nextTryAt = now, lostReason = null)
+                row == null -> changed += ThumbStateEntity(shot.id, shot.videoId, shot.sbLevel, shot.frameIndex, "missing", 0, now, null)
+                row.state == "ok" && !usedFileExists(row) -> changed += row.copy(state = "missing", attempts = 0, nextTryAt = now, lostReason = null)
             }
         }
-        if (toInsert.isNotEmpty()) cacheRepo.putThumbStates(toInsert)
+        if (changed.isNotEmpty()) cacheRepo.putThumbStates(changed)
+        return (rows + changed.associateBy { it.shotId }).values.toList()
     }
 
     /**
-     * 掃描一次、依影片分組處理一批到期的照片（規格第十一節步驟 2）。
+     * 一次補一支影片（規格第十一節步驟 2），每支補完重算候選、重挑下一支；補到 [videosPerRun] 支就停。
      * 影片與影片之間依 [videoGapMs] 節流；遇到 [FetchResult.RATE_LIMITED] 或
      * [FetchResult.PARSE_FAILED] 立刻停止，不繼續處理下一支影片（規格：「整批暫停」）。
      */
     suspend fun runBatch(): BackfillRunResult = withContext(io) {
-        val shots = libraryRepo.allShots()
-        scan(shots)
-        val due = cacheRepo.thumbsDueForRetry(nowSec(), batchLimit)
-        if (due.isEmpty()) return@withContext BackfillRunResult.Idle
+        var videos = 0
+        var touched = false
+        while (true) {
+            val shots = (newest() + priority.seen().shots).distinctBy { it.id }
+            val now = nowSec()
+            val due = syncRows(shots).filter { it.state == "missing" && it.nextTryAt <= now }
 
-        // 用的那一格檔案其實已經在（例如掃描之後另一張照片把同一格抓回來了）：就地標成 ok，不抓 watch page
-        val (alreadyOnDisk, stillMissing) = due.partition { usedFileExists(it) }
-        if (alreadyOnDisk.isNotEmpty()) {
-            cacheRepo.putThumbStates(alreadyOnDisk.map { it.copy(state = "ok", attempts = 0, nextTryAt = 0L, lostReason = null) })
-            onVideoDone()
-        }
-        if (stillMissing.isEmpty()) {
-            // 這一批被 batchLimit 截斷時，後面還有到期的在等，照實查 `remaining`；不會變成迴圈：這一批都已經改成 ok
-            return@withContext BackfillRunResult.Continued(
-                remaining = cacheRepo.thumbsDueForRetry(nowSec(), 1).isNotEmpty()
-            )
-        }
+            // 用的那一格檔案其實已經在（例如另一張照片把同一格抓回來了）：就地標成 ok，不抓 watch page
+            val (alreadyOnDisk, stillMissing) = due.partition { usedFileExists(it) }
+            if (alreadyOnDisk.isNotEmpty()) {
+                cacheRepo.putThumbStates(alreadyOnDisk.map { it.copy(state = "ok", attempts = 0, nextTryAt = 0L, lostReason = null) })
+                onVideoDone()
+                touched = true
+            }
+            if (stillMissing.isEmpty()) {
+                return@withContext if (touched) BackfillRunResult.Continued(remaining = false) else BackfillRunResult.Idle
+            }
+            if (videos == videosPerRun) return@withContext BackfillRunResult.Continued(remaining = true)
+            if (videos > 0) sleep(videoGapMs)
 
-        // 每一支補完才挑下一支：使用者捲到別的月份，下一支就跟著換
-        val byVideo = stillMissing.groupBy { it.videoId }.toMutableMap()
-        val dateOf = shots.groupBy { it.videoId }.mapValues { (_, list) -> list.maxOf { it.eventDate } }
-        var first = true
-        while (byVideo.isNotEmpty()) {
-            if (!first) sleep(videoGapMs)
-            first = false
+            val byVideo = stillMissing.groupBy { it.videoId }
+            val dateOf = shots.groupBy { it.videoId }.mapValues { (_, list) -> list.maxOf { it.eventDate } }
             val videoId = pickNextVideo(byVideo.keys, dateOf, priority.seen())
-            val videoEntries = byVideo.remove(videoId)!!
+            val videoEntries = byVideo.getValue(videoId)
 
             val page = fetchWatchPage(videoId)
             when (page.result) {
@@ -145,16 +150,18 @@ class BackfillManager(
                 }
             }
             onVideoDone()
+            videos++
+            touched = true
         }
-        val remaining = cacheRepo.thumbsDueForRetry(nowSec(), 1).isNotEmpty()
-        BackfillRunResult.Continued(remaining)
+        BackfillRunResult.Idle
     }
 
+    /** 帳號頁的進度：最新的 [autoLimit] 張裡有圖的（自己的檔、或頂著的格在）；「無法取回」算全部 */
     suspend fun progress(): BackfillProgress = withContext(io) {
-        val ok = cacheRepo.countByState("ok")
-        val missing = cacheRepo.countByState("missing")
-        val lost = cacheRepo.countByState("lost")
-        BackfillProgress(done = ok, total = ok + missing, lostCount = lost)
+        val shots = newest()
+        val rows = cacheRepo.thumbStates(shots.map { it.id }).associateBy { it.shotId }
+        val done = shots.count { ownFileExists(it) || rows[it.id]?.let(::usedFileExists) == true }
+        BackfillProgress(done = done, total = shots.size, lostCount = cacheRepo.countByState("lost"))
     }
 
     /** 【稍後重試】：全部 lost 的照片重設成 missing。 */
@@ -212,7 +219,7 @@ class BackfillManager(
 
         val resolved = targets.mapNotNull { (e, t) -> t?.let { e to it } }
         for ((level, group) in resolved.groupBy { it.second.level }) {
-            harvest(videoId, spec, level, group.map { it.second.frameIndex }.distinct())
+            harvest(videoId, spec, level, group.map { it.second.frameIndex }.distinct().sorted())
             val (ok, failed) = group.partition { (_, t) -> thumbs.exists(ThumbKey(videoId, level.level, t.frameIndex)) }
             if (ok.isNotEmpty()) {
                 cacheRepo.putThumbStates(
@@ -225,3 +232,6 @@ class BackfillManager(
         }
     }
 }
+
+/** 自動回填只補最新的這幾張（規格第十一節）；更舊的要捲到才補 */
+const val AUTO_BACKFILL_LIMIT = 1_000

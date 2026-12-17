@@ -167,18 +167,6 @@ interface ShotDao {
         """
     )
     suspend fun rowById(id: Long): ShotRowProjection?
-
-    /**
-     * 回填掃描用：全部照片，手動補圖也要回填（規格第十一節步驟 1）。
-     * 不分頁——一次全部撈出來跟 `thumbs/` 底下的檔案比對，10,000 張量級可以接受
-     * （附錄 A-8：全部縮圖約 60 MB，`shot` 表本身的列更小）。
-     */
-    @Query(
-        """
-        SELECT $SHOT_ROW_COLUMNS FROM shot s $JOIN_PLACE
-        """
-    )
-    suspend fun allShots(): List<ShotRowProjection>
 }
 
 /** Room 直接映射查詢結果用；欄位名對應 SQL 的輸出欄位。 */

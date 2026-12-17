@@ -46,46 +46,6 @@ class LibraryRepoReadTest {
     }
 
     @Test
-    fun 查全部照片跨影片含手動補圖() = runTest {
-        db.videoDao().upsert(VideoEntity("v1", "t", "c", "2026-01-01T00:00:00Z", 600, "public", null, 1L))
-        db.videoDao().upsert(VideoEntity("v2", "t", "c", "2026-01-01T00:00:00Z", 600, "public", null, 1L))
-        db.shotDao().insert(
-            ShotEntity(
-                id = 0, videoId = "v1", atSec = 0.0, source = "storyboard",
-                frameIndex = 0, sbLevel = 3, eventDate = "2026-01-01", placeId = null, description = null,
-                aiTranscript = null, aiVisualDesc = null, aiRaw = null, createdAt = 1L,
-            )
-        )
-        db.shotDao().insert(
-            ShotEntity(
-                id = 0, videoId = "v1", atSec = 4.0, source = "storyboard",
-                frameIndex = 4, sbLevel = 3, eventDate = "2026-01-01", placeId = null, description = null,
-                aiTranscript = null, aiVisualDesc = null, aiRaw = null, createdAt = 1L,
-            )
-        )
-        db.shotDao().insert(
-            ShotEntity(
-                id = 0, videoId = "v2", atSec = 0.0, source = "storyboard",
-                frameIndex = 0, sbLevel = 2, eventDate = "2026-01-01", placeId = null, description = null,
-                aiTranscript = null, aiVisualDesc = null, aiRaw = null, createdAt = 1L,
-            )
-        )
-        db.shotDao().insert(
-            ShotEntity(
-                id = 0, videoId = "v2", atSec = 1.0, source = "manual",
-                frameIndex = null, sbLevel = null, eventDate = "2026-01-01", placeId = null, description = null,
-                aiTranscript = null, aiVisualDesc = null, aiRaw = null, createdAt = 1L,
-            )
-        )
-
-        val rows = repo.allShots()
-
-        assertEquals(4, rows.size) // 手動補圖也要回填，一起撈
-        assertEquals(1, rows.count { it.source == "manual" })
-        assertEquals(setOf("v1", "v2"), rows.map { it.videoId }.toSet())
-    }
-
-    @Test
     fun 首頁由新到舊排序() = runTest {
         seed("v1", "2026-01-05", 2)
         seed("v2", "2026-03-01", 2)
