@@ -10,3 +10,6 @@ package com.xenyaa.videoshot.thumbs
 data class ThumbKey(val videoId: String, val level: Int, val frameIndex: Int)
 
 fun ThumbKey.relativePath(): String = "$videoId/L$level/$frameIndex.webp"
+
+/** 手動補圖的識別碼 `{videoId}/S{shotId}`：不用秒數，暫停時連按兩次【截圖】兩張秒數一樣（規格第四節） */
+fun manualRelativePath(videoId: String, shotId: Long): String = "$videoId/S$shotId.webp"

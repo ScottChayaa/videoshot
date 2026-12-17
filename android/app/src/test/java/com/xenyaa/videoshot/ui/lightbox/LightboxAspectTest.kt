@@ -29,13 +29,17 @@ class LightboxAspectTest {
 
     private fun loaderOf(bitmap: ImageBitmap?) = ThumbLoader(
         thumbs = object : Thumbs {
-            override suspend fun thumbFor(shot: ShotRow) = ThumbSource.Bytes(ByteArray(0))
+            override suspend fun thumbFor(shot: ShotRow) = ThumbSource.LocalFile(File("/a.webp"))
             override fun fileOf(key: ThumbKey) = File("/unused")
             override fun exists(key: ThumbKey) = false
             override suspend fun delete(key: ThumbKey) = Unit
             override suspend fun deleteVideo(videoId: String) = Unit
+            override fun manualFileOf(videoId: String, shotId: Long) = java.io.File("/unused/$videoId/S$shotId.webp")
+            override suspend fun adoptManual(videoId: String, shotId: Long, draftFile: java.io.File) = false
+            override suspend fun deleteManual(videoId: String, shotId: Long) = Unit
+            override suspend fun clearManual() = Unit
         },
-        decodeFile = { null }, decodeBytes = { bitmap }, cover = { null },
+        decodeFile = { bitmap }, cover = { null },
     )
 
     private val shot = ShotRow(

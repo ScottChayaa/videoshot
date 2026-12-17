@@ -78,6 +78,7 @@ import com.xenyaa.videoshot.data.repo.model.NewShot
 import com.xenyaa.videoshot.thumbs.FileThumbs
 import com.xenyaa.videoshot.thumbs.LocalSheetCropper
 import com.xenyaa.videoshot.thumbs.SheetHarvester
+import com.xenyaa.videoshot.thumbs.ThumbUse
 import com.xenyaa.videoshot.thumbs.Thumbs
 import com.xenyaa.videoshot.ui.thumb.CoverFetcher
 import com.xenyaa.videoshot.ui.thumb.ThumbLoader
@@ -183,8 +184,7 @@ class AppContainer(context: Context) : AppRootDeps {
         FileThumbs(
             root = File(appContext.filesDir, "thumbs"),
             io = Dispatchers.IO,
-            loadManualImage = { libraryRepo.shotImage(it) },
-            isLost = { shotId -> cacheRepo.thumbState(shotId)?.state == "lost" },
+            useOf = { shotId -> cacheRepo.thumbState(shotId)?.let { ThumbUse(it.sbLevel, it.frameIndex, it.state == "lost") } },
         )
     }
 
@@ -206,11 +206,6 @@ class AppContainer(context: Context) : AppRootDeps {
         ThumbLoader(
             thumbs = thumbs,
             decodeFile = { file -> withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.path)?.asImageBitmap() } },
-            decodeBytes = { bytes ->
-                withContext(Dispatchers.Default) {
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                }
-            },
             cover = coverFetcher::invoke,
             maxEntries = entries,
             revision = thumbRevision,
@@ -293,6 +288,9 @@ class AppContainer(context: Context) : AppRootDeps {
 
             override suspend fun commit(video: VideoEntity, picks: List<NewShot>) =
                 libraryRepo.commitPicks(video, picks)
+
+            override suspend fun adoptManual(videoId: String, shotId: Long, file: File) =
+                thumbs.adoptManual(videoId, shotId, file)
 
             override suspend fun markThumbStates(videoId: String, marks: List<ThumbMark>) {
                 val now = System.currentTimeMillis() / 1000

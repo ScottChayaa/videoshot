@@ -7,7 +7,6 @@ import com.xenyaa.videoshot.data.library.entity.FolderEntity
 import com.xenyaa.videoshot.data.library.entity.PlaceEntity
 import com.xenyaa.videoshot.data.library.entity.ShotEntity
 import com.xenyaa.videoshot.data.library.entity.ShotFolderEntity
-import com.xenyaa.videoshot.data.library.entity.ShotImageEntity
 import com.xenyaa.videoshot.data.library.entity.ShotTagEntity
 import com.xenyaa.videoshot.data.library.entity.TagEntity
 import com.xenyaa.videoshot.data.library.entity.VideoEntity
@@ -35,8 +34,8 @@ class LibrarySchemaTest {
     }
 
     @Test
-    fun schema_版本是_4() {
-        assertEquals(4, LIBRARY_SCHEMA_VERSION)
+    fun schema_版本是_5() {
+        assertEquals(5, LIBRARY_SCHEMA_VERSION)
     }
 
     @Test
@@ -89,10 +88,9 @@ class LibrarySchemaTest {
     }
 
     @Test
-    fun 刪掉_shot_會連帶刪掉它的手動圖與所有關聯() = runTest {
+    fun 刪掉_shot_會連帶刪掉它的所有關聯() = runTest {
         seedVideo()
         val shotId = db.shotDao().insert(storyboardShot(frameIndex = 1))
-        db.shotDao().putImage(ShotImageEntity(shotId, byteArrayOf(1, 2, 3)))
         val tagId = db.tagDao().insert(TagEntity(0, "露營", "[]"))
         db.tagDao().link(ShotTagEntity(shotId, tagId, "human"))
         val folderId = db.folderDao().insert(FolderEntity(0, null, "2014 秋", 1L))
@@ -100,7 +98,6 @@ class LibrarySchemaTest {
 
         db.shotDao().deleteById(shotId)
 
-        assertNull(db.shotDao().imageOf(shotId))
         assertEquals(0, db.tagDao().linkCountOfShot(shotId))
         assertEquals(0, db.folderDao().linkCountOfShot(shotId))
         assertEquals(1, db.tagDao().count())

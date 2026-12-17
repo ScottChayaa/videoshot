@@ -183,7 +183,7 @@ class LibraryScaleBench {
         log("===== 寫入成本（觸發器開著）=====")
         measure("取圖 100 張（每張 0～4 個標籤）然後刪整支", repeat = 2) {
             val picks = (0 until 100).map { i ->
-                NewShot(i.toDouble(), "storyboard", 9_000_000 + i, 3, "2025-03-15", "宜蘭2", null, null, listOf("標籤${1 + i % 7}", "標籤${100 + i % 3}"))
+                NewShot(i.toDouble(), "storyboard", 9_000_000 + i, 3, "2025-03-15", "宜蘭2", null, listOf("標籤${1 + i % 7}", "標籤${100 + i % 3}"))
             }
             val ms = timed { repo.commitPicks(VideoEntity("bench-v", "t", "c", "2025-03-15T00:00:00Z", 600, "public", null, 0), picks) }
             repo.deleteVideo("bench-v")

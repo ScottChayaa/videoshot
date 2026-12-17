@@ -27,7 +27,7 @@ object SeedPlanner {
                         frameIndex = level?.let { Storyboard.frameIndexAt(it, s.atSec.toDouble()) },
                         sbLevel = level?.level,
                         eventDate = s.eventDate, place = s.place, description = s.description,
-                        webp = null, tagNames = s.tags,
+                        tagNames = s.tags,
                     )
                 },
             )

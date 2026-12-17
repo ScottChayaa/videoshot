@@ -17,7 +17,6 @@ import com.xenyaa.videoshot.data.library.entity.FolderEntity
 import com.xenyaa.videoshot.data.library.entity.PlaceEntity
 import com.xenyaa.videoshot.data.library.entity.ShotEntity
 import com.xenyaa.videoshot.data.library.entity.ShotFolderEntity
-import com.xenyaa.videoshot.data.library.entity.ShotImageEntity
 import com.xenyaa.videoshot.data.library.entity.ShotTagEntity
 import com.xenyaa.videoshot.data.library.entity.TagEntity
 import com.xenyaa.videoshot.data.library.entity.VideoEntity
@@ -220,10 +219,6 @@ class RoomLibraryRepo(
         db.videoDao().byId(videoId)
     }
 
-    override suspend fun shotImage(shotId: Long): ByteArray? = withContext(io) {
-        db.shotDao().imageOf(shotId)?.webp
-    }
-
     override suspend fun recentVideos(limit: Int): List<RecentVideo> = withContext(io) {
         db.videoDao().recent(limit).map { RecentVideo(it.videoId, it.title, it.addedAt, it.shotCount, it.channelTitle) }
     }
@@ -274,7 +269,6 @@ class RoomLibraryRepo(
                         createdAt = System.currentTimeMillis() / 1000,
                     )
                 )
-                pick.webp?.let { db.shotDao().putImage(ShotImageEntity(id, it)) }
                 pick.tagNames.forEach { name ->
                     db.tagDao().link(ShotTagEntity(id, tagIds.getValue(name), "human"))
                 }
@@ -354,7 +348,7 @@ class RoomLibraryRepo(
             val videoId = db.shotDao().rowById(id)?.videoId
             if (videoId != null) {
                 db.shotDao().deleteById(id)
-                // shot_image、shot_tag、shot_folder 由外鍵連動，shot_fts 由觸發器連動
+                // shot_tag、shot_folder 由外鍵連動，shot_fts 由觸發器連動
                 if (db.shotDao().countOfVideo(videoId) == 0) db.videoDao().deleteById(videoId)
             }
         }

@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * 精靈的流程狀態。放在 ViewModel 是為了**轉螢幕不丟東西** ——
@@ -782,7 +783,6 @@ class WizardViewModel(
                         eventDate = d.eventDate,
                         place = d.place,
                         description = d.description,
-                        webp = if (cell.manual) manualWebpOf(cell.cell) else null,
                         tagNames = d.tags,
                     )
                 }
@@ -808,8 +808,16 @@ class WizardViewModel(
                 }
                 // 第 2、3 步：兩個 DB 無法共用交易（規格第五節）。這兩步沒做到也無妨 ——
                 // thumb_state 可由「縮圖檔在不在」重新推導，草稿目錄下次取同一支影片會覆蓋
-                val marks = state.cells.zip(ids).filterNot { (cell, _) -> cell.manual }.map { (cell, id) ->
-                    ThumbMark(id, level, cell.cell, ok = cell.cell in cropped.written)
+                // 手動補圖的小圖搬成 S 檔（規格第五節「完成」）：要先有照片編號才搬得了，草稿也要搬完才清。
+                // 搬不成就排進回填，先拿最接近的縮圖格頂著
+                val marks = state.cells.zip(ids).map { (cell, id) ->
+                    if (cell.manual) {
+                        val file = manualFileOf(cell.cell)
+                        val ok = file != null && runCatching { data.adoptManual(video.videoId, id, file) }.getOrDefault(false)
+                        ThumbMark(id, null, null, ok)
+                    } else {
+                        ThumbMark(id, level, cell.cell, ok = cell.cell in cropped.written)
+                    }
                 }
                 runCatching { data.markThumbStates(video.videoId, marks) }
                 runCatching { data.clearDraft(video.videoId) }
@@ -856,11 +864,9 @@ class WizardViewModel(
 
     fun dismissCommitFailed() { _commitFailed.value = false }
 
-    /** 手動圖的 webp。讀不到就當成沒有圖，不擋住整批入庫 —— 其餘 17 張沒有理由陪葬。 */
-    private suspend fun manualWebpOf(cell: Int): ByteArray? {
-        val file = _step2.value?.state?.value?.manual?.firstOrNull { it.cellIndex == cell }?.file
-        return withContext(Dispatchers.IO) { runCatching { file?.readBytes() }.getOrNull() }
-    }
+    /** 手動格在草稿裡的檔。找不到就當成沒有圖，不擋住整批入庫 —— 其餘 17 張沒有理由陪葬。 */
+    private fun manualFileOf(cell: Int): File? =
+        _step2.value?.state?.value?.manual?.firstOrNull { it.cellIndex == cell }?.file
 
     override fun onCleared() {
         _step2.value?.close()

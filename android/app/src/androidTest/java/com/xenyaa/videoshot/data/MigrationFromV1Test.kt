@@ -58,11 +58,13 @@ class MigrationFromV1Test {
         assertEquals(emptyList<String>(), db.readAllText("SELECT \"table\" FROM pragma_foreign_key_check"))
     }
 
-    @Test fun 圖_標籤_資料夾_手動圖一筆不少() = runTest {
+    @Test fun 圖_標籤_資料夾一筆不少_手動圖的表拿掉了() = runTest {
         assertEquals(6L, db.readSingleLong("SELECT COUNT(*) FROM shot"))
         assertEquals(4L, db.readSingleLong("SELECT COUNT(*) FROM shot_tag"))
         assertEquals(2L, db.readSingleLong("SELECT COUNT(*) FROM shot_folder"))
-        assertEquals(1L, db.readSingleLong("SELECT COUNT(*) FROM shot_image"))
+        // v4→v5：手動補圖的小圖改存 thumbs/ 的 S 檔，照片本身留著，圖之後由回填補回
+        assertEquals(0L, db.readSingleLong("SELECT COUNT(*) FROM sqlite_master WHERE name = 'shot_image'"))
+        assertEquals("manual", db.readSingleText("SELECT source FROM shot WHERE id = 6"))
         assertEquals("[\"明哥\"]", db.readSingleText("SELECT aliases FROM tag WHERE name = '阿明'"))
     }
 

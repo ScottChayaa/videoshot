@@ -35,7 +35,7 @@ class StatsTriggerTest {
 
     private fun pick(i: Int, date: String, place: String?, tags: List<String>) = NewShot(
         atSec = i.toDouble(), source = "storyboard", frameIndex = i, sbLevel = 3,
-        eventDate = date, place = place, description = null, webp = null, tagNames = tags,
+        eventDate = date, place = place, description = null, tagNames = tags,
     )
 
     /** 3 支影片、12 張圖，跨 3 個月、3 個地點、4 個標籤，有的沒地點、有的沒標籤。 */

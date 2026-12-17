@@ -31,7 +31,7 @@ class AccountRepoTest {
 
     private fun pick(eventDate: String, frameIndex: Int) = NewShot(
         atSec = frameIndex.toDouble(), source = "storyboard", frameIndex = frameIndex, sbLevel = 3,
-        eventDate = eventDate, place = null, description = null, webp = null,
+        eventDate = eventDate, place = null, description = null,
     )
 
     @Test

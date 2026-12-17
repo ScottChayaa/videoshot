@@ -35,7 +35,7 @@ class StatsReadTest {
 
     private fun pick(i: Int, date: String, place: String?, tags: List<String> = emptyList()) = NewShot(
         atSec = i.toDouble(), source = "storyboard", frameIndex = i, sbLevel = 3,
-        eventDate = date, place = place, description = null, webp = null, tagNames = tags,
+        eventDate = date, place = place, description = null, tagNames = tags,
     )
 
     /**

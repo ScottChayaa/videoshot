@@ -31,6 +31,10 @@ private class FakeThumbs(private val existing: MutableSet<ThumbKey> = mutableSet
     override suspend fun thumbFor(shot: ShotRow): ThumbSource = error("不會用到")
     override suspend fun delete(key: ThumbKey) { existing.remove(key) }
     override suspend fun deleteVideo(videoId: String) { existing.removeAll { it.videoId == videoId } }
+    override fun manualFileOf(videoId: String, shotId: Long) = java.io.File("/unused/$videoId/S$shotId.webp")
+    override suspend fun adoptManual(videoId: String, shotId: Long, draftFile: java.io.File) = false
+    override suspend fun deleteManual(videoId: String, shotId: Long) = Unit
+    override suspend fun clearManual() = Unit
 }
 
 class BackfillManagerTest {

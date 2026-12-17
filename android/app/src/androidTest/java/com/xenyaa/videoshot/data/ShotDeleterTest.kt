@@ -48,7 +48,7 @@ class ShotDeleterTest {
         thumbsRoot = File(context.cacheDir, "thumbs-test-${System.nanoTime()}")
         library = RoomLibraryRepo(libraryDb, Dispatchers.IO)
         cache = RoomCacheRepo(cacheDb, Dispatchers.IO)
-        val thumbs = FileThumbs(thumbsRoot, Dispatchers.IO, { library.shotImage(it) })
+        val thumbs = FileThumbs(thumbsRoot, Dispatchers.IO)
         deleter = ShotDeleter(library, thumbs, cache, Dispatchers.IO)
     }
 
@@ -60,7 +60,7 @@ class ShotDeleterTest {
 
     private fun pick(frameIndex: Int) = NewShot(
         atSec = frameIndex.toDouble(), source = "storyboard", frameIndex = frameIndex, sbLevel = 3,
-        eventDate = "2026-02-02", place = null, description = null, webp = null,
+        eventDate = "2026-02-02", place = null, description = null,
         tagNames = listOf("露營"),
     )
 
@@ -82,14 +82,6 @@ class ShotDeleterTest {
         assertEquals(0, libraryDb.folderDao().linkCountOfShot(ids[0]))
         // 另一張不受影響
         assertEquals(1, libraryDb.tagDao().linkCountOfShot(ids[1]))
-    }
-
-    @Test
-    fun 手動圖的_webp_一起刪() = runTest {
-        val manual = NewShot(12.5, "manual", null, null, "2026-02-02", null, null, byteArrayOf(9))
-        val ids = library.commitPicks(video, listOf(manual))
-        deleter.delete(ids.single())
-        assertNull(libraryDb.shotDao().imageOf(ids.single()))
     }
 
     @Test
@@ -151,6 +143,10 @@ class ShotDeleterTest {
             override fun exists(key: ThumbKey) = false
             override suspend fun delete(key: ThumbKey): Unit = throw java.io.IOException("模擬刪檔失敗")
             override suspend fun deleteVideo(videoId: String): Unit = throw java.io.IOException("模擬刪檔失敗")
+            override fun manualFileOf(videoId: String, shotId: Long) = java.io.File("/unused/$videoId/S$shotId.webp")
+            override suspend fun adoptManual(videoId: String, shotId: Long, draftFile: java.io.File) = false
+            override suspend fun deleteManual(videoId: String, shotId: Long) = Unit
+            override suspend fun clearManual() = Unit
         }
         val failingDeleter = ShotDeleter(library, failingThumbs, cache, Dispatchers.IO)
 

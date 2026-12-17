@@ -29,7 +29,7 @@ class LocalSheetCropper(
     /**
      * @param sheetsDir `drafts/{videoId}/sheets/L{level}` —— 第二步寫進去的那一個
      * @param frameIndexes 要裁的格號。**超出 `level.frameCount` 的一律忽略** ——
-     *        那些是手動補圖，圖在 `shot_image` 的 BLOB，不走 `thumbs/`
+     *        那些是手動補圖，入庫後由精靈搬成 S 檔，不在這裡裁
      * @param onProgress (已完成, 總數)。sheet 已在本機，這個進度幾乎一閃而過
      */
     suspend fun crop(

@@ -3,6 +3,7 @@ package com.xenyaa.videoshot.wizard
 import com.xenyaa.videoshot.capture.CaptureResult
 import com.xenyaa.videoshot.capture.FakeCapture
 import com.xenyaa.videoshot.capture.ManualImageStore
+import com.xenyaa.videoshot.core.details.DetailsPatch
 import com.xenyaa.videoshot.core.similarity.FilterStrength
 import com.xenyaa.videoshot.core.youtube.FetchResult
 import com.xenyaa.videoshot.core.youtube.VideoMeta
@@ -45,6 +46,11 @@ class WizardCaptureTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private class FakeData : WizardData {
+        /** 完成時各步驟的呼叫順序與縮圖狀態 */
+        val log = mutableListOf<String>()
+        var marks: List<ThumbMark> = emptyList()
+        var adopted: Pair<Long, File>? = null
+
         override suspend fun watchPage(videoId: String) = WatchPage(
             FetchResult.OK,
             VideoMeta(videoId, "t", "c", "2025-01-01T00:00:00Z", 100, "public", true),
@@ -60,11 +66,22 @@ class WizardCaptureTest {
         override suspend fun commit(
             video: com.xenyaa.videoshot.data.library.entity.VideoEntity,
             picks: List<com.xenyaa.videoshot.data.repo.model.NewShot>,
-        ) = picks.indices.map { it.toLong() }
-        override suspend fun markThumbStates(videoId: String, marks: List<ThumbMark>) = Unit
+        ): List<Long> {
+            log += "commit"
+            return picks.indices.map { it.toLong() + 10 }
+        }
+        override suspend fun adoptManual(videoId: String, shotId: Long, file: File): Boolean {
+            log += "adopt"
+            adopted = shotId to file
+            return file.exists()
+        }
+        override suspend fun markThumbStates(videoId: String, marks: List<ThumbMark>) {
+            log += "mark"
+            this.marks = marks
+        }
         override suspend fun saveDraft(json: String) = Unit
         override suspend fun currentDraft(): String? = null
-        override suspend fun clearDraft(videoId: String) = Unit
+        override suspend fun clearDraft(videoId: String) { log += "clear" }
     }
 
     private fun tempDir(): File = Files.createTempDirectory("manual").toFile()
@@ -81,9 +98,10 @@ class WizardCaptureTest {
         capture: FakeCapture = FakeCapture(),
         manualDir: File = tempDir(),
         frameCount: Int = 4,
+        data: FakeData = FakeData(),
     ): WizardViewModel {
         val vm = WizardViewModel(
-            data = FakeData(),
+            data = data,
             frameSourceFactory = { FakeFrameSource.of(frameCount = frameCount) },
             strength = flowOf(FilterStrength.MEDIUM),
             manualImages = { ManualImageStore(manualDir) },
@@ -211,6 +229,29 @@ class WizardCaptureTest {
         assertEquals(1, state.manual.size)
         assertEquals(30.0, state.manual.first().atSec, 0.0)
         assertTrue(state.selected.contains(state.manual.first().cellIndex))
+    }
+
+    /** 規格第五節「完成」：先入庫拿到照片編號，再把草稿裡的截圖搬成 S 檔，最後才清草稿 */
+    @Test
+    fun 完成時先入庫再搬手動補圖最後清草稿() = runTest(dispatcher) {
+        val data = FakeData()
+        val vm = readyViewModel(capture = FakeCapture(atSec = 30.0), data = data)
+        vm.step2.value!!.toggle(0)
+        vm.takeShot()
+        advanceUntilIdle()
+        val draftFile = vm.step2.value!!.state.value.manual.single().file
+        vm.goTo(WizardStep.DETAILS); advanceUntilIdle()
+        val s3 = vm.step3.value!!
+        s3.selectNone(); s3.selectAll()
+        s3.applyToSelected(DetailsPatch(place = "冬山河"))
+        vm.finish(); advanceUntilIdle()
+
+        assertEquals(listOf("commit", "adopt", "mark", "clear"), data.log)
+        assertEquals(11L to draftFile, data.adopted)
+        assertEquals(
+            listOf(ThumbMark(10, 3, 0, ok = true), ThumbMark(11, null, null, ok = true)),
+            data.marks,
+        )
     }
 
     @Test

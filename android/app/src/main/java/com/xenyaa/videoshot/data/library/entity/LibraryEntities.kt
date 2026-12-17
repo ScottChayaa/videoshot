@@ -68,29 +68,6 @@ data class ShotEntity(
     @ColumnInfo(name = "created_at") val createdAt: Long,
 )
 
-/** 手動補圖的圖片本體。獨立成表，讓 shot 每列保持小，首頁掃描不被 6 KB 的 BLOB 拖慢。 */
-@Entity(
-    tableName = "shot_image",
-    foreignKeys = [
-        ForeignKey(
-            entity = ShotEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["shot_id"],
-            onDelete = ForeignKey.CASCADE,
-        )
-    ],
-)
-data class ShotImageEntity(
-    @PrimaryKey @ColumnInfo(name = "shot_id") val shotId: Long,
-    @ColumnInfo(name = "webp", typeAffinity = ColumnInfo.BLOB) val webp: ByteArray,
-) {
-    // ByteArray 的預設 equals 比參考，資料類別的語意會出錯 —— 覆寫成比內容
-    override fun equals(other: Any?): Boolean =
-        this === other || (other is ShotImageEntity && shotId == other.shotId && webp.contentEquals(other.webp))
-
-    override fun hashCode(): Int = 31 * shotId.hashCode() + webp.contentHashCode()
-}
-
 /**
  * 地點（規格第四節）。跟 [TagEntity] 同一個形狀：名稱唯一、別名檢索時視同名稱；
  * 差別是一張圖最多一個地點（`shot.place_id`），標籤可以多個。

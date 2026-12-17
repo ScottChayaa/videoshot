@@ -73,7 +73,6 @@ open class FakeLibraryRepo : LibraryRepo {
     override suspend fun foldersOf(shotId: Long): Set<Long> = emptySet()
     override suspend fun addShotToFolder(shotId: Long, folderId: Long, atSec: Long) = Unit
     override suspend fun removeShotFromFolder(shotId: Long, folderId: Long) = Unit
-    override suspend fun shotImage(shotId: Long): ByteArray? = null
     override suspend fun recentVideos(limit: Int): List<RecentVideo> = emptyList()
     override suspend fun syncVideoTitle(videoId: String, title: String, channelTitle: String): Boolean = false
     override suspend fun storyboardShots(): List<ShotRow> = emptyList()

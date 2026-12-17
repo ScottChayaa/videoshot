@@ -5,6 +5,7 @@ import com.xenyaa.videoshot.core.youtube.WatchPage
 import com.xenyaa.videoshot.data.library.entity.VideoEntity
 import com.xenyaa.videoshot.data.repo.model.NewShot
 import com.xenyaa.videoshot.data.repo.model.RecentVideo
+import java.io.File
 
 /**
  * 取圖精靈的三個步驟（規格第五節）。
@@ -85,6 +86,9 @@ interface WizardData {
 
     /** 記下這一批照片的縮圖在本機的狀態（第 2 步）。失敗不影響完成 —— 狀態可由檔案重新推導。 */
     suspend fun markThumbStates(videoId: String, marks: List<ThumbMark>)
+
+    /** 把草稿裡的手動補圖搬成這張照片的 S 檔。搬不成回 false，交給回填 */
+    suspend fun adoptManual(videoId: String, shotId: Long, file: File): Boolean = false
 
     /** 草稿：存、讀、清。payload 是 JSON 字串，格式在 `:core` 的 `DraftPayload`（任務 8）。 */
     suspend fun saveDraft(json: String)

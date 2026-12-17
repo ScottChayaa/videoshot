@@ -9,7 +9,7 @@ import androidx.sqlite.execSQL
  * library.db 的 schema 版本。**這是跨平台的資料契約**（規格第四節）——
  * 動到任何一張表的欄位就要 +1 並補上 migration，還原比這個版本新的備份必須拒絕。
  */
-const val LIBRARY_SCHEMA_VERSION = 4
+const val LIBRARY_SCHEMA_VERSION = 5
 
 /**
  * shot_fts 是 FTS5 的 external-content 虛擬表（內容仍在 shot，不重複存一份），
@@ -121,8 +121,22 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
 }
 
 /**
+ * v4 → v5（720p 大圖快取）：拿掉 `shot_image`。手動補圖的小圖改存 `thumbs/{videoId}/S{shotId}.webp`、不進備份，
+ * 舊備份裡的圖丟掉，之後由回填與截圖補回（規格第四節）。沒有表引用它，直接 `DROP TABLE`
+ */
+val MIGRATION_4_5_SQL: List<String> = listOf(
+    "DROP TABLE IF EXISTS `shot_image`",
+)
+
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(connection: SQLiteConnection) {
+        MIGRATION_4_5_SQL.forEach { connection.execSQL(it) }
+    }
+}
+
+/**
  * library.db 的遷移清單。接線由 MigrationTest 盯著版本與陣列對得上。
  *
  * 遷移裡若重建 `shot` 表，必須一併重建 `shot_fts`、它的三個觸發器與統計表的觸發器（`StatsSchema.kt`）。
  */
-val LIBRARY_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+val LIBRARY_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

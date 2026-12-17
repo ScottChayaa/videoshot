@@ -29,7 +29,7 @@ class ShotDeleter(
         val level = shot.sbLevel
         val frameIndex = shot.frameIndex
 
-        // shot_tag／shot_folder／shot_image 由外鍵連動，shot_fts 由觸發器連動；
+        // shot_tag／shot_folder 由外鍵連動，shot_fts 由觸發器連動；
         // 最後一張時 repo 會順帶刪掉 video 列（規格第六節）
         library.deleteShot(shotId)
 

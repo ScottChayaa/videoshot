@@ -37,6 +37,10 @@ class ThumbLoaderTest {
         override fun exists(key: ThumbKey): Boolean = false
         override suspend fun delete(key: ThumbKey) = Unit
         override suspend fun deleteVideo(videoId: String) = Unit
+        override fun manualFileOf(videoId: String, shotId: Long) = java.io.File("/unused/$videoId/S$shotId.webp")
+        override suspend fun adoptManual(videoId: String, shotId: Long, draftFile: java.io.File) = false
+        override suspend fun deleteManual(videoId: String, shotId: Long) = Unit
+        override suspend fun clearManual() = Unit
     }
 
     private fun row(id: Long, videoId: String = "v1") = ShotRow(
@@ -50,24 +54,10 @@ class ThumbLoaderTest {
         val loader = ThumbLoader(
             thumbs = FakeThumbs { ThumbSource.LocalFile(File("/a.webp")) },
             decodeFile = { files++; ImageBitmap(1, 1) },
-            decodeBytes = { null },
             cover = { null },
         )
         assertNotNull(loader.load(row(1)))
         assertEquals(1, files)
-    }
-
-    @Test
-    fun 手動圖走_bytes_解碼() = runTest {
-        var bytes = 0
-        val loader = ThumbLoader(
-            thumbs = FakeThumbs { ThumbSource.Bytes(byteArrayOf(1)) },
-            decodeFile = { null },
-            decodeBytes = { bytes++; ImageBitmap(1, 1) },
-            cover = { null },
-        )
-        assertNotNull(loader.load(row(1)))
-        assertEquals(1, bytes)
     }
 
     /** 還在等回填：不拿影片封面頂著（2026-12-15 scott），也不進快取——回填寫好之後下一次讀要拿得到新圖 */
@@ -78,7 +68,6 @@ class ThumbLoaderTest {
         val loader = ThumbLoader(
             thumbs = thumbs,
             decodeFile = { ImageBitmap(1, 1) },
-            decodeBytes = { null },
             cover = { covers += it; ImageBitmap(1, 1) },
         )
         assertEquals(ThumbResult.Pending, loader.loadState(row(1, "abc")))
@@ -95,7 +84,7 @@ class ThumbLoaderTest {
     fun 預留圖回_null() = runTest {
         val loader = ThumbLoader(
             thumbs = FakeThumbs { ThumbSource.Placeholder },
-            decodeFile = { null }, decodeBytes = { null }, cover = { null },
+            decodeFile = { null }, cover = { null },
         )
         assertNull(loader.load(row(1)))
     }
@@ -106,7 +95,7 @@ class ThumbLoaderTest {
         val loader = ThumbLoader(
             thumbs = FakeThumbs { ThumbSource.LocalFile(File("/a.webp")) },
             decodeFile = { files++; ImageBitmap(1, 1) },
-            decodeBytes = { null }, cover = { null },
+            cover = { null },
         )
         val first = loader.load(row(1))
         val second = loader.load(row(1))
@@ -128,7 +117,7 @@ class ThumbLoaderTest {
         val loader = ThumbLoader(
             thumbs = FakeThumbs { ThumbSource.LocalFile(File("/a.webp")) },
             decodeFile = { files++; gate.await(); ImageBitmap(1, 1) },
-            decodeBytes = { null }, cover = { null },
+            cover = { null },
         )
         val jobs = (1..8).map { async { loader.load(row(1)) } }
         // 讓排進去的八個呼叫者全部真的跑到掛起點：第一個卡在 gate.await()，
@@ -162,7 +151,7 @@ class ThumbLoaderTest {
                 if (calls == 1) throw CancellationException("捲出畫面")
                 ImageBitmap(1, 1)
             },
-            decodeBytes = { null }, cover = { null },
+            cover = { null },
         )
         try {
             loader.load(row(1))
@@ -181,7 +170,7 @@ class ThumbLoaderTest {
         val loader = ThumbLoader(
             thumbs = FakeThumbs { ThumbSource.LocalFile(File("/a.webp")) },
             decodeFile = { files++; ImageBitmap(1, 1) },
-            decodeBytes = { null }, cover = { null },
+            cover = { null },
             maxEntries = 2,
         )
         loader.load(row(1)); loader.load(row(2)); loader.load(row(3))
@@ -197,7 +186,7 @@ class ThumbLoaderTest {
         val loader = ThumbLoader(
             thumbs = FakeThumbs { ThumbSource.LocalFile(File("/a.webp")) },
             decodeFile = { error("壞掉的檔案") },
-            decodeBytes = { null }, cover = { null },
+            cover = { null },
         )
         assertNull(loader.load(row(1)))
     }
@@ -209,7 +198,7 @@ class ThumbLoaderTest {
         val loader = ThumbLoader(
             thumbs = FakeThumbs { ThumbSource.LocalFile(File("/a.webp")) },
             decodeFile = { files++; ImageBitmap(1, 1) },
-            decodeBytes = { null }, cover = { null },
+            cover = { null },
         )
         assertNull(loader.peek(row(1)))
         assertEquals(0, files)
@@ -227,7 +216,7 @@ class ThumbLoaderTest {
         val loader = ThumbLoader(
             thumbs = FakeThumbs { ThumbSource.LocalFile(File("/a.webp")) },
             decodeFile = { files++; ImageBitmap(1, 1) },
-            decodeBytes = { null }, cover = { null },
+            cover = { null },
         )
         loader.load(row(1))
         loader.evict(1)

@@ -50,7 +50,7 @@ class RestoreManagerTest {
 
     private fun pick(frameIndex: Int) = NewShot(
         atSec = frameIndex.toDouble(), source = "storyboard", frameIndex = frameIndex, sbLevel = 3,
-        eventDate = "2026-09-27", place = null, description = null, webp = null,
+        eventDate = "2026-09-27", place = null, description = null,
     )
 
     @Before fun setUp() {

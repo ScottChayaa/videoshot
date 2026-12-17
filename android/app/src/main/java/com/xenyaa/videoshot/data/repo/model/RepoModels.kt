@@ -22,7 +22,7 @@ data class MonthCount(val month: String, val count: Int)
 
 data class Page<T>(val items: List<T>, val next: ShotCursor?)
 
-/** 取圖精靈第三步完成時要入庫的一張圖。webp 只有 source='manual' 才有值。 */
+/** 取圖精靈第三步完成時要入庫的一張圖。手動補圖的小圖不進 DB，入庫後由精靈搬成 thumbs/ 的 S 檔 */
 data class NewShot(
     val atSec: Double,
     val source: String,
@@ -31,24 +31,12 @@ data class NewShot(
     val eventDate: String,
     val place: String?,
     val description: String?,
-    val webp: ByteArray?,
     /**
      * 標籤名。**repo 負責在同一個交易裡解析成 tag id，不存在就建**
      * —— 在交易外先建好的話，整批回滾之後會留下沒有任何圖引用的空標籤。
      */
     val tagNames: List<String> = emptyList(),
-) {
-    override fun equals(other: Any?): Boolean = this === other || (
-        other is NewShot && atSec == other.atSec && source == other.source &&
-            frameIndex == other.frameIndex && sbLevel == other.sbLevel && eventDate == other.eventDate &&
-            place == other.place && description == other.description && tagNames == other.tagNames &&
-            (if (webp == null) other.webp == null else webp.contentEquals(other.webp))
-        )
-
-    override fun hashCode(): Int =
-        listOf(atSec, source, frameIndex, sbLevel, eventDate, place, description, tagNames).hashCode() * 31 +
-            (webp?.contentHashCode() ?: 0)
-}
+)
 
 /**
  * 批次編輯的差異。**null 代表「這個欄位沒動過，不要覆蓋」** ——

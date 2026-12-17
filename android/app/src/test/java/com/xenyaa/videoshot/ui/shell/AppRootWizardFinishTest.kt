@@ -175,6 +175,10 @@ class AppRootWizardFinishTest {
         override fun exists(key: ThumbKey) = false
         override suspend fun delete(key: ThumbKey) = Unit
         override suspend fun deleteVideo(videoId: String) = Unit
+        override fun manualFileOf(videoId: String, shotId: Long) = java.io.File("/unused/$videoId/S$shotId.webp")
+        override suspend fun adoptManual(videoId: String, shotId: Long, draftFile: java.io.File) = false
+        override suspend fun deleteManual(videoId: String, shotId: Long) = Unit
+        override suspend fun clearManual() = Unit
     }
 
     /** 一支「最近取過的影片」，`watchPage` 回 meta=null——精靈仍然吃得下（規格第七節降級表），
@@ -207,7 +211,7 @@ class AppRootWizardFinishTest {
     private class Fixture(seed: List<ShotRow>) : AppRootDeps {
         val repo = FakeLibraryRepo(seed)
         override val libraryRepo: LibraryRepo = repo
-        override val thumbLoader = ThumbLoader(FakeThumbs(), { null }, { null }, { null })
+        override val thumbLoader = ThumbLoader(FakeThumbs(), { null }, { null })
         override val facetUsage: FacetUsage by lazy { FacetUsage(libraryRepo, FakeCacheRepo()) { 0L } }
         override val shotDeleter = ShotDeleter(repo, FakeThumbs(), FakeCacheRepo(), Dispatchers.Default)
         override val wizardData: WizardData = FakeWizardData(repo)

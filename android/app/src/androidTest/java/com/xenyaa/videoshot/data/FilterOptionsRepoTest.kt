@@ -33,7 +33,7 @@ class FilterOptionsRepoTest {
 
     private fun pick(i: Int, date: String, place: String?, tags: List<String> = emptyList()) = NewShot(
         atSec = i.toDouble(), source = "storyboard", frameIndex = i, sbLevel = 3,
-        eventDate = date, place = place, description = null, webp = null, tagNames = tags,
+        eventDate = date, place = place, description = null, tagNames = tags,
     )
 
     /** 2026-01：宜蘭×2（露營×2）；2026-02：台北×3（美食×3）；2026-03：花蓮×1（露營）。 */

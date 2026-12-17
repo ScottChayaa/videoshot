@@ -151,9 +151,6 @@ interface LibraryRepo {
      */
     suspend fun folderCards(parentId: Long?): List<FolderCard>
 
-    /** 手動補圖的 WebP 位元組；不是手動圖或圖不見了就回 null。 */
-    suspend fun shotImage(shotId: Long): ByteArray?
-
     /** 最近取過圖的影片，附各片的收藏張數。 */
     suspend fun recentVideos(limit: Int): List<RecentVideo>
 

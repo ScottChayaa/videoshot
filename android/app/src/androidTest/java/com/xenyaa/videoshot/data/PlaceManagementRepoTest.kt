@@ -33,7 +33,7 @@ class PlaceManagementRepoTest {
 
     private fun pick(i: Int, date: String, place: String?, tags: List<String> = emptyList()) = NewShot(
         atSec = i.toDouble(), source = "storyboard", frameIndex = i, sbLevel = 3,
-        eventDate = date, place = place, description = null, webp = null, tagNames = tags,
+        eventDate = date, place = place, description = null, tagNames = tags,
     )
 
     /** 宜蘭礁溪 2 張、礁溪 1 張、花蓮 1 張；標籤 阿明 2、明哥 1。 */

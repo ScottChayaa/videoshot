@@ -159,6 +159,10 @@ class AppRootLightboxTest {
         override fun exists(key: ThumbKey) = false
         override suspend fun delete(key: ThumbKey) = Unit
         override suspend fun deleteVideo(videoId: String) = Unit
+        override fun manualFileOf(videoId: String, shotId: Long) = java.io.File("/unused/$videoId/S$shotId.webp")
+        override suspend fun adoptManual(videoId: String, shotId: Long, draftFile: java.io.File) = false
+        override suspend fun deleteManual(videoId: String, shotId: Long) = Unit
+        override suspend fun clearManual() = Unit
     }
 
     private class NoopWizardData : WizardData {
@@ -196,7 +200,6 @@ class AppRootLightboxTest {
         override val thumbLoader = ThumbLoader(
             thumbs = thumbs,
             decodeFile = { decodeCalls++; ImageBitmap(1, 1) },
-            decodeBytes = { null },
             cover = { null },
         )
         override val facetUsage: FacetUsage by lazy { FacetUsage(libraryRepo, FakeCacheRepo()) { 0L } }

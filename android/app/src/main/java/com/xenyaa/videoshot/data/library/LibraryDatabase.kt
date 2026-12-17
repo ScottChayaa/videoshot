@@ -13,7 +13,6 @@ import com.xenyaa.videoshot.data.library.entity.FolderEntity
 import com.xenyaa.videoshot.data.library.entity.PlaceEntity
 import com.xenyaa.videoshot.data.library.entity.ShotEntity
 import com.xenyaa.videoshot.data.library.entity.ShotFolderEntity
-import com.xenyaa.videoshot.data.library.entity.ShotImageEntity
 import com.xenyaa.videoshot.data.library.entity.ShotTagEntity
 import com.xenyaa.videoshot.data.library.entity.TagEntity
 import com.xenyaa.videoshot.data.library.entity.VideoEntity
@@ -24,7 +23,6 @@ import com.xenyaa.videoshot.data.library.entity.VideoEntity
         VideoEntity::class,
         PlaceEntity::class,
         ShotEntity::class,
-        ShotImageEntity::class,
         TagEntity::class,
         ShotTagEntity::class,
         FolderEntity::class,

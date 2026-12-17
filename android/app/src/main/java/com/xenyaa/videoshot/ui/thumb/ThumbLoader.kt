@@ -30,7 +30,6 @@ import java.io.File
 class ThumbLoader(
     private val thumbs: Thumbs,
     private val decodeFile: suspend (File) -> ImageBitmap?,
-    private val decodeBytes: suspend (ByteArray) -> ImageBitmap?,
     private val cover: suspend (String) -> ImageBitmap?,
     private val maxEntries: Int = 120,
     val revision: StateFlow<Long> = MutableStateFlow(0L),
@@ -106,7 +105,6 @@ class ThumbLoader(
 
     private suspend fun decode(shot: ShotRow): ThumbResult = when (val source = thumbs.thumbFor(shot)) {
         is ThumbSource.LocalFile -> decodeFile(source.file).toResult()
-        is ThumbSource.Bytes -> decodeBytes(source.webp).toResult()
         is ThumbSource.Pending -> ThumbResult.Pending
         is ThumbSource.Placeholder -> ThumbResult.Missing
     }

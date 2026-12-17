@@ -37,7 +37,7 @@ class LibraryRepoWriteTest {
 
     private fun storyboardPick(frameIndex: Int) = NewShot(
         atSec = frameIndex.toDouble(), source = "storyboard", frameIndex = frameIndex, sbLevel = 3,
-        eventDate = "2026-02-02", place = null, description = null, webp = null,
+        eventDate = "2026-02-02", place = null, description = null,
     )
 
     @Test
@@ -45,13 +45,6 @@ class LibraryRepoWriteTest {
         repo.commitPicks(video, listOf(storyboardPick(0), storyboardPick(1)))
         assertNotNull(db.videoDao().byId("v1"))
         assertEquals(2, db.shotDao().countOfVideo("v1"))
-    }
-
-    @Test
-    fun 手動補圖的_webp_存進_shot_image() = runTest {
-        val manual = NewShot(12.5, "manual", null, null, "2026-02-02", null, null, byteArrayOf(7, 7, 7))
-        val ids = repo.commitPicks(video, listOf(manual))
-        assertTrue(byteArrayOf(7, 7, 7).contentEquals(db.shotDao().imageOf(ids.single())!!.webp))
     }
 
     @Test
