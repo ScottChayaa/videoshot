@@ -64,6 +64,8 @@ class BackfillManagerTest {
     private lateinit var cache: FakeCacheRepo
     private lateinit var thumbs: FakeThumbs
     private var now = 1_000_000L
+    /** 每讀一次時鐘就往前走幾秒：實機上剛寫的列與「現在」可能差一秒 */
+    private var clockStep = 0L
     private var watchPageAnswer: suspend (String) -> WatchPage = { WatchPage(FetchResult.FETCH_FAILED, null, null) }
     /** null＝要抓的格子全部寫好（寫進 [FakeThumbs.existing]）；設了值就照它回報 */
     private var harvestAnswer: HarvestResult? = null
@@ -89,7 +91,7 @@ class BackfillManagerTest {
             answer
         },
         io = Dispatchers.IO,
-        nowSec = { now },
+        nowSec = { now.also { now += clockStep } },
         sleep = { },
         videoGapMs = videoGapMs,
         onVideoDone = { videosDone++ },
@@ -202,6 +204,20 @@ class BackfillManagerTest {
     }
 
     /** 階段 24 的全圖庫掃描替舊照片寫過的 missing 列：不在候選裡就不補，也不讓工作一直自我重排 */
+    /** 實機走查抓到：補列時讀的時間比挑到期時晚一秒，剛補的列這一輪不算到期，工作就結束了 */
+    @Test
+    fun 剛補的列當輪就補() = runTest {
+        library = ShotsLibrary(listOf(shotRow(100, "v1", 0, 3)))
+        cache = FakeCacheRepo()
+        thumbs = FakeThumbs()
+        clockStep = 1
+        watchPageAnswer = { WatchPage(FetchResult.FETCH_FAILED, null, null) }
+
+        manager().runBatch()
+
+        assertEquals(listOf("v1"), fetched)
+    }
+
     @Test
     fun 候選以外的舊列不補也不算還有() = runTest {
         library = ShotsLibrary(listOf(dec, jun))

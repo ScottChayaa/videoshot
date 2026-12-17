@@ -122,8 +122,9 @@ class BackfillManager(
         var touched = false
         while (true) {
             val shots = (newest() + priority.seen().shots).distinctBy { it.id }
-            val now = nowSec()
-            val due = syncRows(shots).filter { it.state == "missing" && it.nextTryAt <= now }
+            val rows = syncRows(shots)
+            val now = nowSec() // 補完列才讀：剛補的列寫的是補的當下，先讀的話會晚一秒、這一輪不算到期
+            val due = rows.filter { it.state == "missing" && it.nextTryAt <= now }
 
             // 用的那一格檔案其實已經在（例如另一張照片把同一格抓回來了）：就地標成 ok，不抓 watch page
             val (alreadyOnDisk, stillMissing) = due.partition { usedFileExists(it) }
