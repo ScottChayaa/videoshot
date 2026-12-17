@@ -25,15 +25,5 @@
                 <action android:name="com.xenyaa.videoshot.debug.SEED" />
             </intent-filter>
         </receiver>
-        <!-- 開發測試版專用：階段 26 閘門，叫藏起來的播放器截一張 720p 印出尺寸（logcat VsHd），不寫檔
-             adb shell am broadcast -a com.xenyaa.videoshot.debug.HD_PROBE -n com.xenyaa.videoshot/.debug.HdProbeReceiver -\-es videoId <id> -\-ef sec <秒> -->
-        <receiver
-            android:name=".debug.HdProbeReceiver"
-            android:permission="android.permission.DUMP"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.xenyaa.videoshot.debug.HD_PROBE" />
-            </intent-filter>
-        </receiver>
     </application>
 </manifest>
