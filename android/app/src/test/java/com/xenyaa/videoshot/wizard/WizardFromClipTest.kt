@@ -63,7 +63,7 @@ class WizardFromClipTest {
             videoId: String, sbSpec: String?, frameIndexes: List<Int>, onProgress: (Int, Int) -> Unit,
         ) = CropOutcome(frameIndexes, emptyList())
         override suspend fun commit(video: VideoEntity, picks: List<NewShot>) = picks.indices.map { it.toLong() }
-        override suspend fun markThumbStates(videoId: String, level: Int, ok: List<Int>, missing: List<Int>) = Unit
+        override suspend fun markThumbStates(videoId: String, marks: List<ThumbMark>) = Unit
         override suspend fun saveDraft(json: String) {
             stored = json
             log += "save:" + DraftCodec.decode(json)!!.videoId

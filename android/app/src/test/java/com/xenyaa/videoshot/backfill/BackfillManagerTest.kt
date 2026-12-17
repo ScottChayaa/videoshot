@@ -94,13 +94,13 @@ class BackfillManagerTest {
             override suspend fun storyboardShots() = listOf(shotRow(1, "v1", 0, 3), shotRow(2, "v1", 1, 3))
         }
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 3, 1, "lost", 6, 0L, "video_unavailable")))
+        cache.putThumbStates(listOf(ThumbStateEntity(2, "v1", 3, 1, "lost", 6, 0L, "video_unavailable")))
         thumbs = FakeThumbs() // 兩格都不存在檔案
 
         manager().scanForMissing()
 
-        assertEquals("missing", cache.thumbState("v1", 3, 0)!!.state)
-        assertEquals("lost", cache.thumbState("v1", 3, 1)!!.state) // 已追蹤的沒被掃描蓋掉
+        assertEquals("missing", cache.thumbState(1)!!.state)
+        assertEquals("lost", cache.thumbState(2)!!.state) // 已追蹤的沒被掃描蓋掉
     }
 
     @Test
@@ -111,16 +111,16 @@ class BackfillManagerTest {
         cache = FakeCacheRepo()
         cache.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 3, 0, "ok", 0, 0L, null),
-                ThumbStateEntity("v1", 3, 1, "ok", 0, 0L, null),
+                ThumbStateEntity(1, "v1", 3, 0, "ok", 0, 0L, null),
+                ThumbStateEntity(2, "v1", 3, 1, "ok", 0, 0L, null),
             )
         )
         thumbs = FakeThumbs(mutableSetOf(ThumbKey("v1", 3, 1))) // 只有第 1 格的檔案還在
 
         manager().scanForMissing()
 
-        assertEquals("missing", cache.thumbState("v1", 3, 0)!!.state)
-        assertEquals("ok", cache.thumbState("v1", 3, 1)!!.state)
+        assertEquals("missing", cache.thumbState(1)!!.state)
+        assertEquals("ok", cache.thumbState(2)!!.state)
     }
 
     /** scott 停在 8 月：畫面上的那支先補，再往舊的，最後補比畫面新的（規格第十一節步驟 3） */
@@ -150,8 +150,8 @@ class BackfillManagerTest {
         cache = FakeCacheRepo()
         cache.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 3, 0, "missing", 0, 0L, null),
-                ThumbStateEntity("v2", 3, 0, "missing", 0, 0L, null),
+                ThumbStateEntity(100, "v1", 3, 0, "missing", 0, 0L, null),
+                ThumbStateEntity(101, "v2", 3, 0, "missing", 0, 0L, null),
             )
         )
         thumbs = FakeThumbs()
@@ -166,13 +166,13 @@ class BackfillManagerTest {
     fun 影片不存在或沒storyboard直接轉lost() = runTest {
         library = FakeLibraryRepo()
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "missing", 0, 0L, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 0, 0L, null)))
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.VIDEO_UNAVAILABLE, null, null) }
 
         manager().runBatch()
 
-        val state = cache.thumbState("v1", 3, 0)!!
+        val state = cache.thumbState(100)!!
         assertEquals("lost", state.state)
         assertEquals("video_unavailable", state.lostReason)
     }
@@ -181,13 +181,13 @@ class BackfillManagerTest {
     fun 網路錯誤增加次數並排入退避() = runTest {
         library = FakeLibraryRepo()
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "missing", 2, 0L, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 2, 0L, null)))
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.FETCH_FAILED, null, null) }
 
         manager().runBatch()
 
-        val state = cache.thumbState("v1", 3, 0)!!
+        val state = cache.thumbState(100)!!
         assertEquals("missing", state.state)
         assertEquals(3, state.attempts)
         assertEquals(now + 4 * 86_400L, state.nextTryAt) // attempts=3 → 4 天
@@ -197,13 +197,13 @@ class BackfillManagerTest {
     fun 網路錯誤超過門檻轉lost() = runTest {
         library = FakeLibraryRepo()
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "missing", 5, 0L, null))) // 這次是第 6 次
+        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 5, 0L, null))) // 這次是第 6 次
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.FETCH_FAILED, null, null) }
 
         manager().runBatch()
 
-        val state = cache.thumbState("v1", 3, 0)!!
+        val state = cache.thumbState(100)!!
         assertEquals("lost", state.state)
         assertEquals("retries_exhausted", state.lostReason)
     }
@@ -214,8 +214,8 @@ class BackfillManagerTest {
         cache = FakeCacheRepo()
         cache.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 3, 0, "missing", 0, 0L, null),
-                ThumbStateEntity("v2", 3, 0, "missing", 0, 0L, null),
+                ThumbStateEntity(100, "v1", 3, 0, "missing", 0, 0L, null),
+                ThumbStateEntity(101, "v2", 3, 0, "missing", 0, 0L, null),
             )
         )
         thumbs = FakeThumbs()
@@ -227,15 +227,15 @@ class BackfillManagerTest {
         assertEquals(BackfillRunResult.Paused, result)
         assertEquals(1, calls) // 只打了第一支就暫停，沒有繼續打第二支
         // 兩支影片的 attempts 都不變 —— 不是它們的錯
-        assertEquals(0, cache.thumbState("v1", 3, 0)!!.attempts)
-        assertEquals(0, cache.thumbState("v2", 3, 0)!!.attempts)
+        assertEquals(0, cache.thumbState(100)!!.attempts)
+        assertEquals(0, cache.thumbState(101)!!.attempts)
     }
 
     @Test
     fun 頁面結構解析失敗也視同暫停() = runTest {
         library = FakeLibraryRepo()
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "missing", 0, 0L, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 0, 0L, null)))
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.PARSE_FAILED, null, null) }
 
@@ -248,14 +248,14 @@ class BackfillManagerTest {
             override suspend fun shotsOfVideo(videoId: String) = listOf(shotRow(1, "v1", 0, 1))
         }
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 1, 0, "missing", 2, 0L, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 1, 0, "missing", 2, 0L, null)))
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.OK, VideoMeta("v1", "t", "c", "2026-01-01T00:00:00Z", 60, "public", true), SPEC_STRING) }
         harvestAnswer = HarvestResult(written = listOf(ThumbKey("v1", 1, 0)), failed = emptyList(), degradedToCover = false)
 
         manager().runBatch()
 
-        val state = cache.thumbState("v1", 1, 0)!!
+        val state = cache.thumbState(1)!!
         assertEquals("ok", state.state)
         assertEquals(0, state.attempts)
     }
@@ -264,7 +264,7 @@ class BackfillManagerTest {
     fun 沒有到期的格子就是閒置() = runTest {
         library = FakeLibraryRepo()
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "missing", 0, now + 999, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 0, now + 999, null)))
         thumbs = FakeThumbs()
 
         assertEquals(BackfillRunResult.Idle, manager().runBatch())
@@ -276,9 +276,9 @@ class BackfillManagerTest {
         cache = FakeCacheRepo()
         cache.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 3, 0, "ok", 0, 0L, null),
-                ThumbStateEntity("v1", 3, 1, "missing", 0, 0L, null),
-                ThumbStateEntity("v1", 3, 2, "lost", 6, 0L, "retries_exhausted"),
+                ThumbStateEntity(100, "v1", 3, 0, "ok", 0, 0L, null),
+                ThumbStateEntity(101, "v1", 3, 1, "missing", 0, 0L, null),
+                ThumbStateEntity(102, "v1", 3, 2, "lost", 6, 0L, "retries_exhausted"),
             )
         )
         thumbs = FakeThumbs()
@@ -294,12 +294,12 @@ class BackfillManagerTest {
     fun 稍後重試把lost重設成missing() = runTest {
         library = FakeLibraryRepo()
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "lost", 6, 0L, "video_unavailable")))
+        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "lost", 6, 0L, "video_unavailable")))
         thumbs = FakeThumbs()
 
         manager().retryLost()
 
-        assertEquals("missing", cache.thumbState("v1", 3, 0)!!.state)
+        assertEquals("missing", cache.thumbState(100)!!.state)
     }
 
     @Test
@@ -314,8 +314,8 @@ class BackfillManagerTest {
         cache = FakeCacheRepo()
         cache.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 3, 0, "lost", 6, 0L, "video_unavailable"),
-                ThumbStateEntity("v1", 3, 1, "ok", 0, 0L, null), // 同一支影片,這格沒事不該被刪
+                ThumbStateEntity(1, "v1", 3, 0, "lost", 6, 0L, "video_unavailable"),
+                ThumbStateEntity(2, "v1", 3, 1, "ok", 0, 0L, null), // 同一支影片,這格沒事不該被刪
             )
         )
         thumbs = FakeThumbs()
@@ -333,7 +333,7 @@ class BackfillManagerTest {
         cache = FakeCacheRepo()
         // 用一個不存在於SPEC的sbLevel（9），強制觸發relocation分支
         // （因為pickLevel會從available levels回落到不同的level）
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 9, 0, "missing", 0, 0L, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 9, 0, "missing", 0, 0L, null)))
         thumbs = FakeThumbs()
         watchPageAnswer = { WatchPage(FetchResult.OK, VideoMeta("v1", "t", "c", "2026-01-01T00:00:00Z", 60, "public", true), SPEC_STRING) }
         harvestAnswer = HarvestResult(written = emptyList(), failed = emptyList(), degradedToCover = false)
@@ -342,7 +342,7 @@ class BackfillManagerTest {
 
         // 修復前：entry 會被 mapNotNull 悄悄丟掉，attempts 永遠不會增加（卡在 missing）
         // 修復後：entry 應該被送進 markRetryOrGiveUp，attempts 應該增加到 1
-        val state = cache.thumbState("v1", 9, 0)!!
+        val state = cache.thumbState(100)!!
         assertEquals(1, state.attempts)
     }
 
@@ -355,14 +355,14 @@ class BackfillManagerTest {
     fun 到期格子檔案其實已經存在時直接標成ok不重新下載() = runTest {
         library = FakeLibraryRepo()
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "missing", 2, 0L, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(100, "v1", 3, 0, "missing", 2, 0L, null)))
         thumbs = FakeThumbs(mutableSetOf(ThumbKey("v1", 3, 0))) // 檔案已經在
         var watchPageCalls = 0
         watchPageAnswer = { watchPageCalls++; WatchPage(FetchResult.FETCH_FAILED, null, null) }
 
         manager().runBatch()
 
-        val state = cache.thumbState("v1", 3, 0)!!
+        val state = cache.thumbState(100)!!
         assertEquals("ok", state.state)
         assertEquals(0, state.attempts)
         assertEquals(0, watchPageCalls) // 根本不需要抓 watch page
@@ -375,14 +375,14 @@ class BackfillManagerTest {
             override suspend fun shotsOfVideo(videoId: String) = listOf(shotRow(1, "v1", 0, 1))
         }
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 1, 0, "missing", 2, 0L, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 1, 0, "missing", 2, 0L, null)))
         thumbs = FakeThumbs()
         watchPageAnswer = { okPage() }
         harvestAnswer = HarvestResult(emptyList(), emptyList(), false) // 既不在 written 也不在 failed
 
         manager().runBatch()
 
-        val state = cache.thumbState("v1", 1, 0)!!
+        val state = cache.thumbState(1)!!
         assertEquals("missing", state.state)
         assertEquals(3, state.attempts)
     }
@@ -394,14 +394,14 @@ class BackfillManagerTest {
             override suspend fun shotsOfVideo(videoId: String) = listOf(shotRow(1, "v1", 0, 1))
         }
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 1, 0, "missing", 2, 0L, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 1, 0, "missing", 2, 0L, null)))
         thumbs = FakeThumbs()
         watchPageAnswer = { okPage() }
         harvestAnswer = HarvestResult(written = emptyList(), failed = listOf(0), degradedToCover = false)
 
         manager().runBatch()
 
-        val state = cache.thumbState("v1", 1, 0)!!
+        val state = cache.thumbState(1)!!
         assertEquals("missing", state.state)
         assertEquals(3, state.attempts)
         assertEquals(now + 4 * 86_400L, state.nextTryAt)
@@ -421,8 +421,8 @@ class BackfillManagerTest {
         cache = FakeCacheRepo()
         cache.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 1, 0, "missing", 0, 0L, null),
-                ThumbStateEntity("v1", 9, 2, "missing", 0, 0L, null),
+                ThumbStateEntity(1, "v1", 1, 0, "missing", 0, 0L, null),
+                ThumbStateEntity(2, "v1", 9, 2, "missing", 0, 0L, null),
             )
         )
         thumbs = FakeThumbs()
@@ -436,8 +436,8 @@ class BackfillManagerTest {
         assertEquals(1, watchPageCalls) // 同一支影片的兩個層級群組共用同一次抓取
         assertEquals(listOf(0), capturedHarvestFrameIndexes) // level 1 走一般 harvest
         assertEquals(listOf(2), capturedRelocatedFrames!!.map { it.targetFrameIndex }) // level 9 走重新定位
-        assertEquals("ok", cache.thumbState("v1", 1, 0)!!.state)
-        assertEquals("ok", cache.thumbState("v1", 9, 2)!!.state)
+        assertEquals("ok", cache.thumbState(1)!!.state)
+        assertEquals("ok", cache.thumbState(2)!!.state)
     }
 
     /**
@@ -453,7 +453,7 @@ class BackfillManagerTest {
         }
         cache = FakeCacheRepo()
         // sbLevel 9 不在 SPEC 裡（SPEC 只有 level 0 不可用 ＋ level 1 可用），pickLevel 會回落到 level 1
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 9, 2, "missing", 0, 0L, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 9, 2, "missing", 0, 0L, null)))
         thumbs = FakeThumbs()
         watchPageAnswer = { okPage() }
         relocatedAnswer = HarvestResult(written = listOf(ThumbKey("v1", 9, 2)), failed = emptyList(), degradedToCover = false)
@@ -465,7 +465,7 @@ class BackfillManagerTest {
         assertEquals(listOf(RelocatedFrame(targetFrameIndex = 2, sourceFrameIndex = expectedSource)), capturedRelocatedFrames)
         assertEquals(9, capturedRelocatedTargetLevel) // 寫回去還是原本的層級
         assertEquals(LEVEL1.level, capturedRelocatedSourceLevel) // 讀取座標用新挑到的層級
-        assertEquals("ok", cache.thumbState("v1", 9, 2)!!.state)
+        assertEquals("ok", cache.thumbState(1)!!.state)
     }
 
     /** 很短的片只有沒計時的 L0（2026-10-31）：別的層級的 shot 換算不到 L0 的格子，不可以全都對到第 0 格。 */
@@ -475,7 +475,7 @@ class BackfillManagerTest {
             override suspend fun shotsOfVideo(videoId: String) = listOf(shotRow(1, "v1", 2, 3, atSec = 4.2))
         }
         cache = FakeCacheRepo()
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 3, 2, "missing", 0, 0L, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", 3, 2, "missing", 0, 0L, null)))
         thumbs = FakeThumbs()
         val onlyL0 = "https://i.ytimg.com/sb/v1/x|48#27#100#10#10#0#default#s"
         watchPageAnswer = { WatchPage(FetchResult.OK, VideoMeta("v1", "t", "c", "2026-01-01T00:00:00Z", 10, "unlisted", true), onlyL0) }
@@ -484,6 +484,6 @@ class BackfillManagerTest {
         manager().runBatch()
 
         assertEquals(null, capturedRelocatedFrames)
-        assertEquals(1, cache.thumbState("v1", 3, 2)!!.attempts)
+        assertEquals(1, cache.thumbState(1)!!.attempts)
     }
 }

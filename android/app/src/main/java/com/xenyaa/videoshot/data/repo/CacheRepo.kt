@@ -16,17 +16,17 @@ import kotlinx.coroutines.flow.Flow
  */
 interface CacheRepo {
     suspend fun putThumbStates(states: List<ThumbStateEntity>)
-    suspend fun thumbState(videoId: String, sbLevel: Int, frameIndex: Int): ThumbStateEntity?
+    suspend fun thumbState(shotId: Long): ThumbStateEntity?
     /** 回填作業要處理的：還缺、而且已經到重試時間的。 */
     suspend fun thumbsDueForRetry(now: Long, limit: Int): List<ThumbStateEntity>
     suspend fun forgetVideoThumbs(videoId: String)
-    /** 刪掉一格的回填狀態。不清的話，回填作業會把已經刪掉的那一格又抓回來。 */
-    suspend fun forgetThumb(videoId: String, sbLevel: Int, frameIndex: Int)
+    /** 刪掉一張照片的縮圖狀態。不清的話，回填作業會把已經刪掉的那張又抓回來。 */
+    suspend fun forgetThumb(shotId: Long)
 
     /** 回填進度／「無法取回 N 張」用的計數。@param state 'ok' | 'missing' | 'lost' */
     suspend fun countByState(state: String): Int
 
-    /** 全部 lost 的格子——帳號頁【刪除這些收藏】要靠這份清單反查是哪幾張 shot。 */
+    /** 全部 lost 的照片——帳號頁【刪除這些收藏】照這份清單刪。 */
     suspend fun lostThumbs(): List<ThumbStateEntity>
 
     /** 【稍後重試】：全部 lost 的格子重設成 missing，立刻可以重試。 */

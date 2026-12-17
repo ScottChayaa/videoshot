@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.ui.shell
 
+import com.xenyaa.videoshot.wizard.ThumbMark
 import com.xenyaa.videoshot.data.repo.FakeCacheRepo
 import com.xenyaa.videoshot.data.FacetUsage
 import androidx.compose.ui.graphics.ImageBitmap
@@ -185,10 +186,10 @@ class AppRootFoldersTest {
 
     private class FakeCacheRepo : CacheRepo {
         override suspend fun putThumbStates(states: List<ThumbStateEntity>) = Unit
-        override suspend fun thumbState(videoId: String, sbLevel: Int, frameIndex: Int): ThumbStateEntity? = null
+        override suspend fun thumbState(shotId: Long): ThumbStateEntity? = null
         override suspend fun thumbsDueForRetry(now: Long, limit: Int): List<ThumbStateEntity> = emptyList()
         override suspend fun forgetVideoThumbs(videoId: String) = Unit
-        override suspend fun forgetThumb(videoId: String, sbLevel: Int, frameIndex: Int) = Unit
+        override suspend fun forgetThumb(shotId: Long) = Unit
         override suspend fun countByState(state: String): Int = 0
         override suspend fun lostThumbs(): List<ThumbStateEntity> = emptyList()
         override suspend fun resetLostToMissing(now: Long) = Unit
@@ -242,7 +243,7 @@ class AppRootFoldersTest {
         override suspend fun cropThumbs(videoId: String, sbSpec: String?, frameIndexes: List<Int>, onProgress: (Int, Int) -> Unit) =
             CropOutcome(emptyList(), emptyList())
         override suspend fun commit(video: VideoEntity, picks: List<NewShot>): List<Long> = emptyList()
-        override suspend fun markThumbStates(videoId: String, level: Int, ok: List<Int>, missing: List<Int>) = Unit
+        override suspend fun markThumbStates(videoId: String, marks: List<ThumbMark>) = Unit
         override suspend fun saveDraft(json: String) = Unit
         override suspend fun currentDraft(): String? = null
         override suspend fun clearDraft(videoId: String) = Unit

@@ -60,6 +60,23 @@ val CACHE_MIGRATION_6_7: Migration = object : Migration(6, 7) {
     }
 }
 
+/**
+ * v7→v8：`thumb_state` 改成每張照片一列（`shot_id` 主鍵、記下用的縮圖格），再加 720p 的三欄。
+ * 它不進備份、能由檔案重新推導，所以整張丟掉重建、不搬資料，回填會重掃（規格第四節）。建表照抄 `8.json`，原因同上。
+ */
+val CACHE_MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("DROP TABLE IF EXISTS `thumb_state`")
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `thumb_state` (`shot_id` INTEGER NOT NULL, `video_id` TEXT NOT NULL, " +
+                "`sb_level` INTEGER, `frame_index` INTEGER, `state` TEXT NOT NULL, `attempts` INTEGER NOT NULL, " +
+                "`next_try_at` INTEGER NOT NULL, `lost_reason` TEXT, `hd_state` TEXT NOT NULL DEFAULT 'none', " +
+                "`hd_seen_at` INTEGER, `hd_bytes` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`shot_id`))"
+        )
+        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_thumb_state_video_id` ON `thumb_state` (`video_id`)")
+    }
+}
+
 /** cache.db 的遷移清單。它不進備份，沒有備份相容性的問題（規格第四節）。 */
 val CACHE_MIGRATIONS: Array<Migration> =
-    arrayOf(CACHE_MIGRATION_1_2, CACHE_MIGRATION_2_3, CACHE_MIGRATION_3_4, CACHE_MIGRATION_4_5, CACHE_MIGRATION_5_6, CACHE_MIGRATION_6_7)
+    arrayOf(CACHE_MIGRATION_1_2, CACHE_MIGRATION_2_3, CACHE_MIGRATION_3_4, CACHE_MIGRATION_4_5, CACHE_MIGRATION_5_6, CACHE_MIGRATION_6_7, CACHE_MIGRATION_7_8)

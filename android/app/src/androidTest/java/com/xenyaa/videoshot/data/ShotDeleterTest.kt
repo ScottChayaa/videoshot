@@ -108,13 +108,13 @@ class ShotDeleterTest {
         val ids = library.commitPicks(video, listOf(pick(0), pick(1)))
         cache.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 3, 0, "missing", 0, 0, null),
-                ThumbStateEntity("v1", 3, 1, "ok", 0, 0, null),
+                ThumbStateEntity(ids[0], "v1", 3, 0, "missing", 0, 0, null),
+                ThumbStateEntity(ids[1], "v1", 3, 1, "ok", 0, 0, null),
             )
         )
         deleter.delete(ids[0])
-        assertNull(cache.thumbState("v1", 3, 0))
-        assertEquals("ok", cache.thumbState("v1", 3, 1)?.state)
+        assertNull(cache.thumbState(ids[0]))
+        assertEquals("ok", cache.thumbState(ids[1])?.state)
     }
 
     /** 規格第六節：最後一張被刪掉時，video 列跟著走。 */
@@ -122,7 +122,7 @@ class ShotDeleterTest {
     fun 最後一張刪掉時影片列與整個縮圖目錄一起消失() = runTest {
         val ids = library.commitPicks(video, listOf(pick(0)))
         writeThumb(0)
-        cache.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "ok", 0, 0, null)))
+        cache.putThumbStates(listOf(ThumbStateEntity(ids[0], "v1", 3, 0, "ok", 0, 0, null)))
 
         deleter.delete(ids.single())
 
@@ -169,8 +169,8 @@ class ShotDeleterTest {
         writeThumb(1)
         cache.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 3, 0, "ok", 0, 0, null),
-                ThumbStateEntity("v1", 3, 1, "ok", 0, 0, null),
+                ThumbStateEntity(ids[0], "v1", 3, 0, "ok", 0, 0, null),
+                ThumbStateEntity(ids[1], "v1", 3, 1, "ok", 0, 0, null),
             )
         )
 

@@ -17,8 +17,8 @@ interface ThumbStateDao {
 
     @Upsert suspend fun upsertAll(states: List<ThumbStateEntity>)
 
-    @Query("SELECT * FROM thumb_state WHERE video_id = :videoId AND sb_level = :sbLevel AND frame_index = :frameIndex")
-    suspend fun byKey(videoId: String, sbLevel: Int, frameIndex: Int): ThumbStateEntity?
+    @Query("SELECT * FROM thumb_state WHERE shot_id = :shotId")
+    suspend fun byShot(shotId: Long): ThumbStateEntity?
 
     @Query("SELECT COUNT(*) FROM thumb_state WHERE video_id = :videoId")
     suspend fun countOfVideo(videoId: String): Int
@@ -28,7 +28,7 @@ interface ThumbStateDao {
         """
         SELECT * FROM thumb_state
         WHERE state = 'missing' AND next_try_at <= :now
-        ORDER BY video_id, frame_index
+        ORDER BY video_id, shot_id
         LIMIT :limit
         """
     )
@@ -37,8 +37,8 @@ interface ThumbStateDao {
     @Query("DELETE FROM thumb_state WHERE video_id = :videoId")
     suspend fun deleteVideo(videoId: String)
 
-    @Query("DELETE FROM thumb_state WHERE video_id = :videoId AND sb_level = :sbLevel AND frame_index = :frameIndex")
-    suspend fun deleteByKey(videoId: String, sbLevel: Int, frameIndex: Int)
+    @Query("DELETE FROM thumb_state WHERE shot_id = :shotId")
+    suspend fun deleteByShot(shotId: Long)
 
     @Query("SELECT COUNT(*) FROM thumb_state WHERE state = :state")
     suspend fun countByState(state: String): Int

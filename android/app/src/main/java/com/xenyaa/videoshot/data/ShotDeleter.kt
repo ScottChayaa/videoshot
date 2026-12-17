@@ -44,7 +44,7 @@ class ShotDeleter(
                 cache.forgetVideoThumbs(shot.videoId)
             } else if (level != null && frameIndex != null) {
                 thumbs.delete(ThumbKey(shot.videoId, level, frameIndex))
-                cache.forgetThumb(shot.videoId, level, frameIndex)
+                cache.forgetThumb(shotId)
             }
         }
     }

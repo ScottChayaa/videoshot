@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.update
  * 各方法用最直白的資料結構實作，測試需要特殊行為時繼承後覆寫單一方法）。
  */
 open class FakeCacheRepo : CacheRepo {
-    private val states = mutableMapOf<Triple<String, Int, Int>, ThumbStateEntity>()
+    private val states = mutableMapOf<Long, ThumbStateEntity>()
     private var draft: DraftEntity? = null
     private var clipDraft: ClipDraft? = null
 
@@ -33,26 +33,23 @@ open class FakeCacheRepo : CacheRepo {
     private val tasks = MutableStateFlow<List<EditTask>>(emptyList())
     private var nextTaskId = 1L
 
-    private fun key(videoId: String, sbLevel: Int, frameIndex: Int) = Triple(videoId, sbLevel, frameIndex)
-
     override suspend fun putThumbStates(states: List<ThumbStateEntity>) {
-        states.forEach { this.states[key(it.videoId, it.sbLevel, it.frameIndex)] = it }
+        states.forEach { this.states[it.shotId] = it }
     }
 
-    override suspend fun thumbState(videoId: String, sbLevel: Int, frameIndex: Int): ThumbStateEntity? =
-        states[key(videoId, sbLevel, frameIndex)]
+    override suspend fun thumbState(shotId: Long): ThumbStateEntity? = states[shotId]
 
     override suspend fun thumbsDueForRetry(now: Long, limit: Int): List<ThumbStateEntity> =
         states.values.filter { it.state == "missing" && it.nextTryAt <= now }
-            .sortedWith(compareBy({ it.videoId }, { it.frameIndex }))
+            .sortedWith(compareBy({ it.videoId }, { it.shotId }))
             .take(limit)
 
     override suspend fun forgetVideoThumbs(videoId: String) {
-        states.keys.filter { it.first == videoId }.forEach { states.remove(it) }
+        states.values.filter { it.videoId == videoId }.forEach { states.remove(it.shotId) }
     }
 
-    override suspend fun forgetThumb(videoId: String, sbLevel: Int, frameIndex: Int) {
-        states.remove(key(videoId, sbLevel, frameIndex))
+    override suspend fun forgetThumb(shotId: Long) {
+        states.remove(shotId)
     }
 
     override suspend fun countByState(state: String): Int = states.values.count { it.state == state }
@@ -61,7 +58,7 @@ open class FakeCacheRepo : CacheRepo {
 
     override suspend fun resetLostToMissing(now: Long) {
         states.values.filter { it.state == "lost" }.forEach {
-            states[key(it.videoId, it.sbLevel, it.frameIndex)] =
+            states[it.shotId] =
                 it.copy(state = "missing", attempts = 0, nextTryAt = now, lostReason = null)
         }
     }

@@ -77,7 +77,7 @@ class FacetRecentCacheTest {
     }
 
     @Test fun 還原時的清空也清掉最近使用時間() = runTest {
-        repo.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "missing", 0, 0L, null)))
+        repo.putThumbStates(listOf(ThumbStateEntity(1, "v1", 3, 0, "missing", 0, 0L, null)))
         repo.touchFacets(listOf(place1), usedAt = 100)
         repo.clearAll()
         assertEquals(emptyMap<FacetRef, Long>(), repo.facetRecent())

@@ -801,14 +801,17 @@ class WizardViewModel(
                     addedAt = System.currentTimeMillis() / 1000,
                 )
                 // 第 1 步：唯一「失敗就是完成失敗」的一步
-                val ok = runCatching { data.commit(videoRow, picks) }.isSuccess
-                if (!ok) {
+                val ids = runCatching { data.commit(videoRow, picks) }.getOrNull()
+                if (ids == null) {
                     _commitFailed.value = true
                     return@launch
                 }
                 // 第 2、3 步：兩個 DB 無法共用交易（規格第五節）。這兩步沒做到也無妨 ——
                 // thumb_state 可由「縮圖檔在不在」重新推導，草稿目錄下次取同一支影片會覆蓋
-                runCatching { data.markThumbStates(video.videoId, level, cropped.written, cropped.missing) }
+                val marks = state.cells.zip(ids).filterNot { (cell, _) -> cell.manual }.map { (cell, id) ->
+                    ThumbMark(id, level, cell.cell, ok = cell.cell in cropped.written)
+                }
+                runCatching { data.markThumbStates(video.videoId, marks) }
                 runCatching { data.clearDraft(video.videoId) }
                 // 跟上面兩步一樣是另一個 DB（cache.db），沒做到只影響篩選抽屜的順序
                 runCatching { markFacetsUsed(state.usedPlaces, state.usedTags) }

@@ -22,20 +22,20 @@ class CacheDbTest {
     @After fun tearDown() { db.close() }
 
     private fun state(frameIndex: Int, state: String = "missing") =
-        ThumbStateEntity("v1", 3, frameIndex, state, 0, 0L, null)
+        ThumbStateEntity(frameIndex + 1L, "v1", 3, frameIndex, state, 0, 0L, null)
 
     @Test
-    fun 同一格只會有一列() = runTest {
+    fun 同一張照片只會有一列() = runTest {
         db.thumbStateDao().upsert(state(0))
         db.thumbStateDao().upsert(state(0, state = "ok"))
         assertEquals(1, db.thumbStateDao().countOfVideo("v1"))
-        assertEquals("ok", db.thumbStateDao().byKey("v1", 3, 0)!!.state)
+        assertEquals("ok", db.thumbStateDao().byShot(1)!!.state)
     }
 
     @Test
-    fun 同一支影片的不同層級互不干擾() = runTest {
+    fun 同一格的不同照片各自一列() = runTest {
         db.thumbStateDao().upsert(state(0))
-        db.thumbStateDao().upsert(ThumbStateEntity("v1", 2, 0, "missing", 0, 0L, null))
+        db.thumbStateDao().upsert(ThumbStateEntity(99, "v1", 3, 0, "missing", 0, 0L, null))
         assertEquals(2, db.thumbStateDao().countOfVideo("v1"))
     }
 
@@ -84,20 +84,20 @@ class CacheRepoTest {
     fun 批次寫入縮圖狀態並撈出該重試的() = runTest {
         repo.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 3, 0, "missing", 0, 100L, null),
-                ThumbStateEntity("v1", 3, 1, "missing", 0, 900L, null),
-                ThumbStateEntity("v1", 3, 2, "ok", 0, 0L, null),
+                ThumbStateEntity(1L, "v1", 3, 0, "missing", 0, 100L, null),
+                ThumbStateEntity(2L, "v1", 3, 1, "missing", 0, 900L, null),
+                ThumbStateEntity(3L, "v1", 3, 2, "ok", 0, 0L, null),
             )
         )
         assertEquals(listOf(0), repo.thumbsDueForRetry(now = 500L, limit = 10).map { it.frameIndex })
-        assertEquals("ok", repo.thumbState("v1", 3, 2)!!.state)
+        assertEquals("ok", repo.thumbState(3L)!!.state)
     }
 
     @Test
     fun 刪掉一支影片的縮圖狀態() = runTest {
-        repo.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "missing", 0, 0L, null)))
+        repo.putThumbStates(listOf(ThumbStateEntity(1L, "v1", 3, 0, "missing", 0, 0L, null)))
         repo.forgetVideoThumbs("v1")
-        assertNull(repo.thumbState("v1", 3, 0))
+        assertNull(repo.thumbState(1L))
     }
 
     @Test
@@ -110,10 +110,10 @@ class CacheRepoTest {
 
     @Test
     fun 還原備份後整個清空() = runTest {
-        repo.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "missing", 0, 0L, null)))
+        repo.putThumbStates(listOf(ThumbStateEntity(1L, "v1", 3, 0, "missing", 0, 0L, null)))
         repo.saveDraft(DraftEntity("v1", 1, "{}", 1L))
         repo.clearAll()
-        assertNull(repo.thumbState("v1", 3, 0))
+        assertNull(repo.thumbState(1L))
         assertNull(repo.currentDraft())
     }
 
@@ -121,9 +121,9 @@ class CacheRepoTest {
     fun 依狀態計數() = runTest {
         repo.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 3, 0, "ok", 0, 0L, null),
-                ThumbStateEntity("v1", 3, 1, "missing", 0, 0L, null),
-                ThumbStateEntity("v1", 3, 2, "lost", 6, 0L, "retries_exhausted"),
+                ThumbStateEntity(1L, "v1", 3, 0, "ok", 0, 0L, null),
+                ThumbStateEntity(2L, "v1", 3, 1, "missing", 0, 0L, null),
+                ThumbStateEntity(3L, "v1", 3, 2, "lost", 6, 0L, "retries_exhausted"),
             )
         )
         assertEquals(1, repo.countByState("ok"))
@@ -136,9 +136,9 @@ class CacheRepoTest {
     fun 列出全部lost的格子() = runTest {
         repo.putThumbStates(
             listOf(
-                ThumbStateEntity("v1", 3, 0, "lost", 6, 0L, "retries_exhausted"),
-                ThumbStateEntity("v2", 2, 0, "lost", 1, 0L, "video_unavailable"),
-                ThumbStateEntity("v1", 3, 1, "ok", 0, 0L, null),
+                ThumbStateEntity(1L, "v1", 3, 0, "lost", 6, 0L, "retries_exhausted"),
+                ThumbStateEntity(100L, "v2", 2, 0, "lost", 1, 0L, "video_unavailable"),
+                ThumbStateEntity(2L, "v1", 3, 1, "ok", 0, 0L, null),
             )
         )
         val lost = repo.lostThumbs()
@@ -148,9 +148,9 @@ class CacheRepoTest {
 
     @Test
     fun 稍後重試把lost重設成missing並清掉次數與原因() = runTest {
-        repo.putThumbStates(listOf(ThumbStateEntity("v1", 3, 0, "lost", 6, 0L, "retries_exhausted")))
+        repo.putThumbStates(listOf(ThumbStateEntity(1L, "v1", 3, 0, "lost", 6, 0L, "retries_exhausted")))
         repo.resetLostToMissing(now = 500L)
-        val reset = repo.thumbState("v1", 3, 0)!!
+        val reset = repo.thumbState(1L)!!
         assertEquals("missing", reset.state)
         assertEquals(0, reset.attempts)
         assertEquals(500L, reset.nextTryAt)

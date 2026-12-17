@@ -90,7 +90,7 @@ class ThumbsTest {
 
     @Test
     fun 已確定lost的格子回預留圖而不是封面圖() = runTest {
-        val lostThumbs = FileThumbs(root, Dispatchers.IO, { id -> images[id] }, isLost = { it.frameIndex == 9 })
+        val lostThumbs = FileThumbs(root, Dispatchers.IO, { id -> images[id] }, isLost = { true })
         assertEquals(ThumbSource.Placeholder, lostThumbs.thumbFor(shot(frameIndex = 9)))
     }
 

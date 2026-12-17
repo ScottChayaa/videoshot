@@ -85,6 +85,7 @@ import com.xenyaa.videoshot.wizard.CropOutcome
 import com.xenyaa.videoshot.wizard.Haptics
 import com.xenyaa.videoshot.wizard.LoadedVideo
 import com.xenyaa.videoshot.wizard.SystemHaptics
+import com.xenyaa.videoshot.wizard.ThumbMark
 import com.xenyaa.videoshot.wizard.WizardData
 import com.xenyaa.videoshot.wizard.frames.EmptyFrameSource
 import com.xenyaa.videoshot.wizard.frames.FrameSource
@@ -183,7 +184,7 @@ class AppContainer(context: Context) : AppRootDeps {
             root = File(appContext.filesDir, "thumbs"),
             io = Dispatchers.IO,
             loadManualImage = { libraryRepo.shotImage(it) },
-            isLost = { key -> cacheRepo.thumbState(key.videoId, key.level, key.frameIndex)?.state == "lost" },
+            isLost = { shotId -> cacheRepo.thumbState(shotId)?.state == "lost" },
         )
     }
 
@@ -293,19 +294,12 @@ class AppContainer(context: Context) : AppRootDeps {
             override suspend fun commit(video: VideoEntity, picks: List<NewShot>) =
                 libraryRepo.commitPicks(video, picks)
 
-            override suspend fun markThumbStates(
-                videoId: String,
-                level: Int,
-                ok: List<Int>,
-                missing: List<Int>,
-            ) {
+            override suspend fun markThumbStates(videoId: String, marks: List<ThumbMark>) {
                 val now = System.currentTimeMillis() / 1000
                 cacheRepo.putThumbStates(
-                    ok.map {
-                        ThumbStateEntity(videoId, level, it, "ok", 0, 0, null)
-                    } + missing.map {
-                        // 排進回填：現在就可以重試（規格第十一節的退避從第一次失敗開始算）
-                        ThumbStateEntity(videoId, level, it, "missing", 0, now, null)
+                    marks.map {
+                        // 沒好的排進回填：現在就可以重試（規格第十一節的退避從第一次失敗開始算）
+                        ThumbStateEntity(it.shotId, videoId, it.level, it.frameIndex, if (it.ok) "ok" else "missing", 0, if (it.ok) 0 else now, null)
                     }
                 )
             }

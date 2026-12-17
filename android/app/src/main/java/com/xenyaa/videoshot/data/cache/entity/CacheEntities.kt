@@ -2,24 +2,36 @@ package com.xenyaa.videoshot.data.cache.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * storyboard 縮圖在**這台裝置**上的狀態（規格第四節 cache.db）。
+ * 每張照片的縮圖在**這台裝置**上的狀態（規格第四節 cache.db），一張照片一列。
  * 之所以不放 library.db：縮圖在不在是每台裝置各自不同的事實，跟著備份過去會騙到新裝置。
+ *
+ * `sb_level`／`frame_index` 是**用的縮圖格**：一般就是照片自己的格；手動補圖、或照片自己的層級已經不在時，
+ * 回填拿最接近收藏秒數的那一格頂著，記在這裡（規格第十一節）。
  */
-@Entity(tableName = "thumb_state", primaryKeys = ["video_id", "sb_level", "frame_index"])
+@Entity(tableName = "thumb_state", indices = [Index("video_id")])
 data class ThumbStateEntity(
+    @PrimaryKey @ColumnInfo(name = "shot_id") val shotId: Long,
     @ColumnInfo(name = "video_id") val videoId: String,
-    @ColumnInfo(name = "sb_level") val sbLevel: Int,
-    @ColumnInfo(name = "frame_index") val frameIndex: Int,
-    /** 'missing'（待回填）| 'ok' | 'lost'（無法取回） */
+    /** 用的縮圖格；null＝還沒有（手動補圖還沒回填） */
+    @ColumnInfo(name = "sb_level") val sbLevel: Int?,
+    @ColumnInfo(name = "frame_index") val frameIndex: Int?,
+    /** 'missing'（待回填）| 'ok' | 'lost'（無法取回）| 'capture'（手動補圖沒有逐段縮圖，等截圖工作補） */
     @ColumnInfo(name = "state") val state: String,
     @ColumnInfo(name = "attempts") val attempts: Int,
     /** 退避用的下次重試時間，Unix 秒 */
     @ColumnInfo(name = "next_try_at") val nextTryAt: Long,
     /** 'video_unavailable' | 'no_storyboard' | 'retries_exhausted'；state 不是 lost 時為 null */
     @ColumnInfo(name = "lost_reason") val lostReason: String?,
+    /** 720p 大圖：'none' | 'ok' | 'unlike_once' | 'skip' | 'unplayable'（規格第七節「720p 大圖」） */
+    @ColumnInfo(name = "hd_state", defaultValue = "'none'") val hdState: String = "none",
+    /** 720p 最後看過時間（最後一次點開或截到），Unix 秒 */
+    @ColumnInfo(name = "hd_seen_at") val hdSeenAt: Long? = null,
+    /** 720p 檔案大小；算總量、挑要刪的只查這裡，不掃資料夾 */
+    @ColumnInfo(name = "hd_bytes", defaultValue = "0") val hdBytes: Long = 0,
 )
 
 /**

@@ -12,6 +12,7 @@ import com.xenyaa.videoshot.core.timeline.SourceKind
 import com.xenyaa.videoshot.core.timeline.newClipDraft
 import com.xenyaa.videoshot.data.cache.CACHE_MIGRATIONS
 import com.xenyaa.videoshot.data.cache.CacheDatabase
+import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
 import com.xenyaa.videoshot.data.repo.RoomCacheRepo
 import com.xenyaa.videoshot.data.repo.model.EditTaskState
 import com.xenyaa.videoshot.data.repo.model.FacetRef
@@ -58,9 +59,10 @@ class CacheMigrationTest {
 
     @After fun tearDown() { db.close() }
 
-    @Test fun 舊資料一筆不少_新表可以寫() = runTest {
+    @Test fun 草稿還在_縮圖狀態清空_新表可以寫() = runTest {
         val repo = RoomCacheRepo(db, Dispatchers.IO)
-        assertEquals(2, repo.thumbState("v1", 3, 0)!!.attempts)
+        // v7→v8 清空重建 thumb_state（改成每張照片一列），回填會重掃
+        assertEquals(0, repo.countByState("missing"))
         assertEquals("v1", repo.currentDraft()!!.videoId)
         repo.touchFacets(listOf(FacetRef(1, 7)), usedAt = 123)
         assertEquals(mapOf(FacetRef(1, 7) to 123L), repo.facetRecent())
@@ -260,6 +262,41 @@ class CacheMigrationTest {
             assertEquals("2026-10-18", repo.editTask(id).first()!!.recordingDate)
         } finally {
             v6db.close()
+        }
+    }
+
+    @Test fun v7升到v8縮圖狀態清空且新欄位可寫() = runTest {
+        val file = File(tmp.root, "cache-v7.db")
+        // v7 的建表 SQL 一字不差取自 app/schemas/com.xenyaa.videoshot.data.cache.CacheDatabase/7.json
+        BundledSQLiteDriver().open(file.path).let { c ->
+            try {
+                c.execSQL("CREATE TABLE IF NOT EXISTS `thumb_state` (`video_id` TEXT NOT NULL, `sb_level` INTEGER NOT NULL, `frame_index` INTEGER NOT NULL, `state` TEXT NOT NULL, `attempts` INTEGER NOT NULL, `next_try_at` INTEGER NOT NULL, `lost_reason` TEXT, PRIMARY KEY(`video_id`, `sb_level`, `frame_index`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `draft` (`video_id` TEXT NOT NULL, `step` INTEGER NOT NULL, `payload` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, `id` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `facet_recent` (`kind` INTEGER NOT NULL, `ref_id` INTEGER NOT NULL, `used_at` INTEGER NOT NULL, PRIMARY KEY(`kind`, `ref_id`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `edit_draft` (`orientation` TEXT NOT NULL, `payload` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, `id` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `edit_task` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `state` TEXT NOT NULL, `progress` INTEGER NOT NULL, `title` TEXT NOT NULL, `orientation` TEXT NOT NULL, `duration_ms` INTEGER NOT NULL, `payload` TEXT NOT NULL, `auto_upload` INTEGER NOT NULL, `fail_reason` TEXT, `skipped_sources` INTEGER NOT NULL, `gallery_uri` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `failed_step` TEXT, `upload_url` TEXT, `video_id` TEXT, `privacy` TEXT NOT NULL DEFAULT 'unlisted', `recording_date` TEXT)")
+                c.execSQL("INSERT INTO thumb_state VALUES ('v1', 3, 0, 'lost', 2, 50, 'no_storyboard')")
+                c.execSQL("INSERT INTO draft VALUES ('v7', 3, '{}', 100, 1)")
+                c.execSQL("PRAGMA user_version = 7")
+            } finally {
+                c.close()
+            }
+        }
+        val v7db = Room.databaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, CacheDatabase::class.java, file.path)
+            .setDriver(BundledSQLiteDriver())
+            .addMigrations(*CACHE_MIGRATIONS)
+            .build()
+        try {
+            val repo = RoomCacheRepo(v7db, Dispatchers.IO)
+            assertEquals(0, repo.countByState("lost"))
+            assertEquals("v7", repo.currentDraft()!!.videoId)
+            repo.putThumbStates(listOf(ThumbStateEntity(shotId = 1, videoId = "v1", sbLevel = null, frameIndex = null, state = "missing", attempts = 0, nextTryAt = 0, lostReason = null)))
+            val row = repo.thumbState(1)!!
+            assertEquals("none", row.hdState)
+            assertEquals(0L, row.hdBytes)
+            assertNull(row.hdSeenAt)
+        } finally {
+            v7db.close()
         }
     }
 }

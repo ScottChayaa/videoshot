@@ -31,8 +31,8 @@ class RoomCacheRepo(
         db.thumbStateDao().upsertAll(states)
     }
 
-    override suspend fun thumbState(videoId: String, sbLevel: Int, frameIndex: Int): ThumbStateEntity? =
-        withContext(io) { db.thumbStateDao().byKey(videoId, sbLevel, frameIndex) }
+    override suspend fun thumbState(shotId: Long): ThumbStateEntity? =
+        withContext(io) { db.thumbStateDao().byShot(shotId) }
 
     override suspend fun thumbsDueForRetry(now: Long, limit: Int): List<ThumbStateEntity> =
         withContext(io) { db.thumbStateDao().dueForRetry(now, limit) }
@@ -41,8 +41,8 @@ class RoomCacheRepo(
         db.thumbStateDao().deleteVideo(videoId)
     }
 
-    override suspend fun forgetThumb(videoId: String, sbLevel: Int, frameIndex: Int) = withContext(io) {
-        db.thumbStateDao().deleteByKey(videoId, sbLevel, frameIndex)
+    override suspend fun forgetThumb(shotId: Long) = withContext(io) {
+        db.thumbStateDao().deleteByShot(shotId)
     }
 
     override suspend fun countByState(state: String): Int =

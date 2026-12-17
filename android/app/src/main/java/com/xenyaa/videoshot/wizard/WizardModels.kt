@@ -83,8 +83,8 @@ interface WizardData {
     /** 整批入庫（規格第五節「完成」第 1 步）。 */
     suspend fun commit(video: VideoEntity, picks: List<NewShot>): List<Long>
 
-    /** 記下這一批縮圖在本機的狀態（第 2 步）。失敗不影響完成 —— 狀態可由檔案重新推導。 */
-    suspend fun markThumbStates(videoId: String, level: Int, ok: List<Int>, missing: List<Int>)
+    /** 記下這一批照片的縮圖在本機的狀態（第 2 步）。失敗不影響完成 —— 狀態可由檔案重新推導。 */
+    suspend fun markThumbStates(videoId: String, marks: List<ThumbMark>)
 
     /** 草稿：存、讀、清。payload 是 JSON 字串，格式在 `:core` 的 `DraftPayload`（任務 8）。 */
     suspend fun saveDraft(json: String)
@@ -102,6 +102,12 @@ interface WizardData {
      */
     suspend fun sweepDraftFiles(keep: () -> Set<String>, olderThanMillis: Long) {}
 }
+
+/**
+ * 一張剛入庫的照片的縮圖狀態：[ok] 是縮圖檔已經在（storyboard 格裁好了、或手動補圖搬好了），
+ * 否則排進回填。[level]／[frameIndex] 是用的縮圖格，手動補圖是 null
+ */
+data class ThumbMark(val shotId: Long, val level: Int?, val frameIndex: Int?, val ok: Boolean)
 
 /** 進場裁圖的結果。`missing` 交給回填（規格第十一節）。 */
 data class CropOutcome(val written: List<Int>, val missing: List<Int>)

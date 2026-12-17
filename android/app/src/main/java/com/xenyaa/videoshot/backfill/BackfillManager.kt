@@ -93,8 +93,8 @@ class BackfillManager(
             val level = shot.sbLevel ?: continue
             val frameIndex = shot.frameIndex ?: continue
             if (thumbs.exists(ThumbKey(shot.videoId, level, frameIndex))) continue
-            if (cacheRepo.thumbState(shot.videoId, level, frameIndex)?.state.let { it == null || it == "ok" }) {
-                toInsert += ThumbStateEntity(shot.videoId, level, frameIndex, "missing", 0, now, null)
+            if (cacheRepo.thumbState(shot.id)?.state.let { it == null || it == "ok" }) {
+                toInsert += ThumbStateEntity(shot.id, shot.videoId, level, frameIndex, "missing", 0, now, null)
             }
         }
         if (toInsert.isNotEmpty()) cacheRepo.putThumbStates(toInsert)
@@ -118,7 +118,7 @@ class BackfillManager(
         // 會讓 `BackfillWorker` 一直自我重排（無上限的迴圈）。在這裡先攔下來，後面收到的
         // entries 保證都是真的缺檔的。
         val (alreadyOnDisk, stillMissing) = due.partition {
-            thumbs.exists(ThumbKey(it.videoId, it.sbLevel, it.frameIndex))
+            thumbs.exists(ThumbKey(it.videoId, it.sbLevel!!, it.frameIndex!!))
         }
         if (alreadyOnDisk.isNotEmpty()) {
             cacheRepo.putThumbStates(
@@ -160,7 +160,7 @@ class BackfillManager(
                     if (spec == null) {
                         markRetryOrGiveUp(videoEntries)
                     } else {
-                        for ((originalLevel, levelEntries) in videoEntries.groupBy { it.sbLevel }) {
+                        for ((originalLevel, levelEntries) in videoEntries.groupBy { it.sbLevel!! }) {
                             harvestAtLevel(videoId, spec, originalLevel, levelEntries)
                         }
                     }
@@ -183,18 +183,11 @@ class BackfillManager(
     suspend fun retryLost(): Unit = withContext(io) { cacheRepo.resetLostToMissing(nowSec()) }
 
     /**
-     * 【刪除這些收藏】：只刪掉 lost 對應的那幾張 shot（不是整支影片——同一支影片可能還有
-     * 其他狀態正常的格子）。反查 shotId 靠 `shotsOfVideo` 比對 `(sbLevel, frameIndex)`，
+     * 【刪除這些收藏】：只刪掉 lost 的那幾張（不是整支影片——同一支影片可能還有其他狀態正常的照片），
      * 刪除交給既有的 `ShotDeleter`（一次處理 library.db／thumbs/／thumb_state 三邊）。
      */
     suspend fun deleteLostShots(): Unit = withContext(io) {
-        val byVideo = cacheRepo.lostThumbs().groupBy { it.videoId }
-        for ((videoId, entries) in byVideo) {
-            val keys = entries.map { it.sbLevel to it.frameIndex }.toSet()
-            libraryRepo.shotsOfVideo(videoId)
-                .filter { (it.sbLevel to it.frameIndex) in keys }
-                .forEach { shotDeleter.delete(it.id) }
-        }
+        cacheRepo.lostThumbs().forEach { shotDeleter.delete(it.shotId) }
     }
 
     private suspend fun markLost(entries: List<ThumbStateEntity>, reason: String) {
@@ -233,7 +226,7 @@ class BackfillManager(
 
         val result: HarvestResult
         if (picked.level == originalLevel) {
-            result = harvest(videoId, spec, picked, entries.map { it.frameIndex })
+            result = harvest(videoId, spec, picked, entries.map { it.frameIndex!! })
         } else {
             // 原本的層級不見了：用每張 shot 的 at_sec 在新挑到的層級重新定位，
             // 裁出來的圖仍寫回原本的識別碼（originalLevel／frameIndex 不變）。
@@ -244,7 +237,7 @@ class BackfillManager(
             val relocations = relocatable.map { e ->
                 val atSec = atSecByFrame.getValue(e.frameIndex)
                 RelocatedFrame(
-                    targetFrameIndex = e.frameIndex,
+                    targetFrameIndex = e.frameIndex!!,
                     sourceFrameIndex = Storyboard.frameAt(picked, atSec).frameIndex,
                 )
             }
@@ -253,13 +246,13 @@ class BackfillManager(
             // 共用同一個 runCatching，檔案刪除失敗時 cache.forgetThumb 不會執行，孤兒列因此
             // 可能殘留）併進 failed，交給下面統一的「沒有寫成功就當失敗」邏輯處理——不要在
             // 這裡就近呼叫 markRetryOrGiveUp，那會跟下面重複處理同一批，attempts 被算兩次。
-            result = relocatedResult.copy(failed = relocatedResult.failed + unresolved.map { it.frameIndex })
+            result = relocatedResult.copy(failed = relocatedResult.failed + unresolved.map { it.frameIndex!! })
         }
 
-        if (result.written.isNotEmpty()) {
-            cacheRepo.putThumbStates(
-                result.written.map { ThumbStateEntity(it.videoId, it.level, it.frameIndex, "ok", 0, 0L, null) }
-            )
+        val written = result.written.map { it.frameIndex }.toSet()
+        val ok = entries.filter { it.frameIndex in written }
+        if (ok.isNotEmpty()) {
+            cacheRepo.putThumbStates(ok.map { it.copy(state = "ok", attempts = 0, nextTryAt = 0L, lostReason = null) })
         }
         // 沒有成功寫入的格子一律走既有的退避／放棄機制：harvest 明確回報 failed 的，以及**既
         // 不在 written 也不在 failed** 的（`SheetHarvester.harvestFrames` 對目標檔案已存在的
@@ -267,8 +260,7 @@ class BackfillManager(
         // 增加、每一輪 runBatch() 都白白重抓一次 watch page（全分支最終審查 Critical 發現）。
         // 用「不在 written」而不是「不在 written∪failed」來篩：兩種情況要走的處理完全相同，
         // 合成一次呼叫既不會漏掉 failed、也不會對同一列重複增加 attempts。
-        val writtenFrameIndexes = result.written.map { it.frameIndex }.toSet()
-        val notWritten = entries.filterNot { it.frameIndex in writtenFrameIndexes }
+        val notWritten = entries.filterNot { it.frameIndex in written }
         if (notWritten.isNotEmpty()) markRetryOrGiveUp(notWritten)
     }
 }

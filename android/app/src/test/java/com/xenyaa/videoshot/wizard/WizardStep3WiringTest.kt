@@ -47,8 +47,7 @@ class WizardStep3WiringTest {
         val page: WatchPage,
     ) : WizardData {
         var committed: Pair<VideoEntity, List<NewShot>>? = null
-        var thumbStatesOk: List<Int> = emptyList()
-        var thumbStatesMissing: List<Int> = emptyList()
+        var thumbMarks: List<ThumbMark> = emptyList()
         var draftCleared = false
         var cropped: List<Int> = emptyList()
         var commitCount = 0
@@ -83,9 +82,8 @@ class WizardStep3WiringTest {
             committed = video to picks
             return picks.indices.map { it.toLong() + 1 }
         }
-        override suspend fun markThumbStates(videoId: String, level: Int, ok: List<Int>, missing: List<Int>) {
-            thumbStatesOk = ok
-            thumbStatesMissing = missing
+        override suspend fun markThumbStates(videoId: String, marks: List<ThumbMark>) {
+            thumbMarks = marks
         }
         override suspend fun clearDraft(videoId: String) { draftCleared = true }
         override suspend fun saveDraft(json: String) = Unit
@@ -234,7 +232,7 @@ class WizardStep3WiringTest {
         vm.goTo(WizardStep.DETAILS); advanceUntilIdle()
         vm.fillPlace(); vm.finish()
         advanceUntilIdle()
-        assertEquals(listOf(0), data.thumbStatesOk)
+        assertEquals(listOf(ThumbMark(shotId = 1, level = 3, frameIndex = 0, ok = true)), data.thumbMarks)
         assertTrue(data.draftCleared)
     }
 
@@ -339,6 +337,6 @@ class WizardStep3WiringTest {
         advanceUntilIdle()
         vm.fillPlace(); vm.finish(); advanceUntilIdle()
         // thumb_state 只該記這一批真的裁出來的那一格
-        assertEquals(listOf(0), data.thumbStatesOk)
+        assertEquals(listOf(ThumbMark(shotId = 1, level = 3, frameIndex = 0, ok = true)), data.thumbMarks)
     }
 }

@@ -53,7 +53,7 @@ class WizardFullscreenTest {
             video: com.xenyaa.videoshot.data.library.entity.VideoEntity,
             picks: List<com.xenyaa.videoshot.data.repo.model.NewShot>,
         ) = picks.indices.map { it.toLong() }
-        override suspend fun markThumbStates(videoId: String, level: Int, ok: List<Int>, missing: List<Int>) = Unit
+        override suspend fun markThumbStates(videoId: String, marks: List<ThumbMark>) = Unit
         override suspend fun saveDraft(json: String) = Unit
         override suspend fun currentDraft(): String? = null
         override suspend fun clearDraft(videoId: String) = Unit
