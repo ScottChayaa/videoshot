@@ -42,8 +42,10 @@ class ShotDeleter(
                 // 整支都沒了：連目錄一起刪，別留下一堆沒有任何圖引用的 webp
                 thumbs.deleteVideo(shot.videoId)
                 cache.forgetVideoThumbs(shot.videoId)
-            } else if (level != null && frameIndex != null) {
-                thumbs.delete(ThumbKey(shot.videoId, level, frameIndex))
+            } else {
+                // 頂著用的那一格不刪：可能是別張照片自己的檔，留著的等整支刪光時一起刪
+                if (shot.source == "manual") thumbs.deleteManual(shot.videoId, shotId)
+                else if (level != null && frameIndex != null) thumbs.delete(ThumbKey(shot.videoId, level, frameIndex))
                 cache.forgetThumb(shotId)
             }
         }

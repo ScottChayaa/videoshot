@@ -15,6 +15,7 @@ import com.xenyaa.videoshot.data.readSingleLong
 import com.xenyaa.videoshot.data.repo.RoomCacheRepo
 import com.xenyaa.videoshot.data.repo.RoomLibraryRepo
 import com.xenyaa.videoshot.data.repo.model.NewShot
+import com.xenyaa.videoshot.thumbs.FileThumbs
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -39,6 +40,7 @@ class RestoreManagerTest {
     private lateinit var cacheDbFile: File
     private lateinit var draftsDir: File
     private lateinit var workDir: File
+    private lateinit var thumbsRoot: File
     private lateinit var store: FakeBackupStore
 
     private fun openLibraryDb(): LibraryDatabase =
@@ -58,6 +60,7 @@ class RestoreManagerTest {
         cacheDbFile = File(tmp.root, "cache.db")
         draftsDir = File(tmp.root, "drafts").apply { mkdirs(); File(this, "v1/sheets").mkdirs() }
         workDir = File(tmp.root, "restore_work")
+        thumbsRoot = File(tmp.root, "thumbs")
         libraryDb = openLibraryDb()
         store = FakeBackupStore()
     }
@@ -75,6 +78,7 @@ class RestoreManagerTest {
         ),
         draftsDir = draftsDir,
         workDir = workDir,
+        thumbs = FileThumbs(thumbsRoot, Dispatchers.IO),
         io = Dispatchers.IO,
     )
 
@@ -93,6 +97,19 @@ class RestoreManagerTest {
         val gz = File(tmp.root, "snapshot-${shotCount}.db.gz")
         val sha256 = BackupCodec.gzipWithSha256(snapshotFile, gz)
         return store.upload(NewBackup(gz, sha256, 1, shotCount, "別的裝置", 100))
+    }
+
+    @Test
+    fun 還原後S檔全清L檔留著() = runTest {
+        val manualFile = File(thumbsRoot, "v1/S3.webp").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+        val levelFile = File(thumbsRoot, "v1/L3/5.webp").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+        val remote = uploadBackupWithShots(shotCount = 1)
+
+        val result = manager().restore(remote)
+
+        assertTrue(result is RestoreResult.Success)
+        assertFalse(manualFile.exists())
+        assertTrue(levelFile.exists())
     }
 
     @Test

@@ -124,6 +124,25 @@ class ShotDeleterTest {
     }
 
     @Test
+    fun 刪手動補圖連S檔一起刪() = runTest {
+        val manual = NewShot(
+            atSec = 7.0, source = "manual", frameIndex = null, sbLevel = null,
+            eventDate = "2026-02-02", place = null, description = null,
+        )
+        val ids = library.commitPicks(video, listOf(pick(0), manual))
+        val storyboardFile = writeThumb(0)
+        val manualFile = File(thumbsRoot, "v1/S${ids[1]}.webp").also { it.writeBytes(byteArrayOf(1, 2, 3)) }
+        cache.putThumbStates(listOf(ThumbStateEntity(ids[1], "v1", 3, 0, "ok", 0, 0L, null)))
+
+        deleter.delete(ids[1])
+
+        assertFalse(manualFile.exists())
+        // 頂著用的那一格是別張照片自己的檔，不刪
+        assertTrue(storyboardFile.exists())
+        assertNull(cache.thumbState(ids[1]))
+    }
+
+    @Test
     fun 刪不存在的_id_不會爆() = runTest {
         deleter.delete(9999L)
     }

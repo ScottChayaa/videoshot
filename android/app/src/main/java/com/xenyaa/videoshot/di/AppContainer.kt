@@ -493,6 +493,7 @@ class AppContainer(context: Context) : AppRootDeps {
             cacheRepo = cacheRepo,
             draftsDir = File(appContext.filesDir, "drafts"),
             workDir = File(appContext.filesDir, "restore_work"),
+            thumbs = thumbs,
             io = Dispatchers.IO,
         )
     }
