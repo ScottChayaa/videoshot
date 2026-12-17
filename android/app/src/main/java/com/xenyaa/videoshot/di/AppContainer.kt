@@ -170,6 +170,7 @@ class AppContainer(context: Context) : AppRootDeps {
         object : LightboxHd {
             override fun peek(shotId: Long) = hdLoader.peek(shotId)
             override suspend fun image(shot: ShotRow) = hdLoader.load(shot)
+            override suspend fun preload(shot: ShotRow) = hdLoader.preload(shot)
             override fun view(shot: ShotRow?) = hdCapture.view(shot)
             override suspend fun screenshot(shot: ShotRow) = hdCapture.screenshot(shot)
             override val written: Flow<Long> = hdCapture.written

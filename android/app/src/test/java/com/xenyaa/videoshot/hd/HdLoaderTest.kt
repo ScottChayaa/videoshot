@@ -53,6 +53,24 @@ class HdLoaderTest {
     }
 
     @Test
+    fun 先讀進記憶體不算看過() = runBlocking {
+        recordOk(1, withFile = true)
+        val mtime = thumbs.hdFileOf("v1", 1).lastModified()
+        loader.preload(shot(1))
+        assertNotNull(loader.peek(1))
+        assertEquals(1L, cache.thumbState(1)!!.hdSeenAt)
+        assertEquals(mtime, thumbs.hdFileOf("v1", 1).lastModified())
+    }
+
+    @Test
+    fun 先讀時沒有檔案什麼都不動() = runBlocking {
+        recordOk(1, withFile = false)
+        loader.preload(shot(1))
+        assertNull(loader.peek(1))
+        assertEquals("ok", cache.thumbState(1)!!.hdState)
+    }
+
+    @Test
     fun 檔案被清掉時改回沒有() = runBlocking {
         recordOk(1, withFile = false)
         assertNull(loader.load(shot(1)))

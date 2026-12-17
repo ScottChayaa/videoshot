@@ -2,7 +2,9 @@ package com.xenyaa.videoshot.ui.lightbox
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import com.xenyaa.videoshot.data.repo.model.ShotRow
@@ -13,7 +15,6 @@ import com.xenyaa.videoshot.ui.theme.VideoshotTheme
 import com.xenyaa.videoshot.ui.thumb.ThumbLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,13 +49,13 @@ class LightboxHdTest {
 
     private val shots = listOf(shot(1), shot(2))
 
-    private fun show(hd: FakeLightboxHd) {
+    private fun show(hd: FakeLightboxHd, items: List<ShotRow> = shots, startIndex: Int = 0) {
         compose.setContent {
             VideoshotTheme {
                 LightboxScreen(
-                    items = shots,
+                    items = items,
                     hasMore = false,
-                    startIndex = 0,
+                    startIndex = startIndex,
                     loader = loader,
                     onClose = {},
                     onLoadMore = {},
@@ -84,7 +85,7 @@ class LightboxHdTest {
     }
 
     @Test
-    fun 拖動時告訴截圖工作不看了() {
+    fun 拖動時不放下手上的截圖() {
         val hd = FakeLightboxHd()
         show(hd)
         compose.onNodeWithContentDescription("收藏的大圖").performTouchInput {
@@ -93,7 +94,37 @@ class LightboxHdTest {
             moveBy(Offset(0f, -100f))
         }
         compose.waitForIdle()
-        assertNull(hd.viewed.last())
+        // 同一支影片的下一張停下時接著截，不用重載；停到別支影片才由截圖工作放下
+        assertEquals(listOf(1L), hd.viewed.map { it?.id })
+    }
+
+    @Test
+    fun 滑動途中下一張已經是720p() {
+        val hd = FakeLightboxHd().apply {
+            disk[1] = ImageBitmap(64, 36)
+            disk[2] = ImageBitmap(64, 36)
+        }
+        show(hd)
+        compose.onNodeWithContentDescription("收藏的大圖").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -150f))
+            moveBy(Offset(0f, -150f))
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithContentDescription("720p 大圖").assertCountEquals(2)
+    }
+
+    @Test
+    fun 前後各一張先讀進記憶體但不算看過() {
+        val three = listOf(shot(1), shot(2), shot(3))
+        val hd = FakeLightboxHd().apply {
+            disk[1] = ImageBitmap(64, 36)
+            disk[3] = ImageBitmap(64, 36)
+        }
+        show(hd, three, startIndex = 1)
+        assertEquals(setOf(1L, 3L), hd.memory.keys)
+        // 最後看過時間只記停下來看的那張
+        assertFalse(hd.seen.any { it == 1L || it == 3L })
     }
 
     @Test

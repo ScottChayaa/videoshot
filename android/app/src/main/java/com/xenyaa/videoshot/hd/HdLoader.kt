@@ -34,6 +34,17 @@ class HdLoader(
         synchronized(memory) { memory.remove(shotId) }
     }
 
+    /**
+     * 先讀進記憶體，給前後的頁滑過來時用：不算看過，最後看過時間與修改時間都不動；
+     * 檔案不在或解不開就算了，停下來看時 [load] 會處理
+     */
+    suspend fun preload(shot: ShotRow) {
+        if (peek(shot.id) != null) return
+        val file = thumbs.hdFileOf(shot.videoId, shot.id)
+        val image = withContext(io) { if (file.exists()) decode(file) else null } ?: return
+        synchronized(memory) { memory[shot.id] = image }
+    }
+
     suspend fun load(shot: ShotRow): ImageBitmap? {
         peek(shot.id)?.let { return it }
         val file = thumbs.hdFileOf(shot.videoId, shot.id)

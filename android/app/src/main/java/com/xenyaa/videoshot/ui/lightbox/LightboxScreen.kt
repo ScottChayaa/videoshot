@@ -120,7 +120,10 @@ interface LightboxHd {
     /** 記憶體或硬碟上的 720p；沒有回 null */
     suspend fun image(shot: ShotRow): ImageBitmap?
 
-    /** 停在這一張、它還沒有 720p：請截圖工作截。null＝拖動中或離開了 */
+    /** 硬碟上有 720p 就先讀進記憶體，滑過去時第一幀就是 720p；不算看過 */
+    suspend fun preload(shot: ShotRow)
+
+    /** 停在這一張、它還沒有 720p：請截圖工作截。null＝離開了 */
     fun view(shot: ShotRow?)
 
     /** 【截圖】：最高畫質的那一格 JPEG；截不到回 null */
@@ -203,14 +206,18 @@ fun LightboxScreen(
     DisposableEffect(Unit) { onDispose { showing.value = false } }
     val capturingIds = remember { mutableSetOf<Long>() }
 
-    // 720p（規格第七節）：停在哪一張就讀那張，沒有就請截圖工作截；拖動中、離開時告訴它不看了。
+    // 720p（規格第七節）：停在哪一張就讀那張，沒有就請截圖工作截；前後各一張先讀進記憶體，滑動途中也是 720p。
+    // 拖動時不放下手上的截圖（同一支影片停下時接著截），離開時才告訴它不看了。
     // 讀到新的就遞增 hdTick，各頁重新查記憶體
     var hdTick by remember { mutableIntStateOf(0) }
     if (hd != null) {
         val settled = if (pager.isScrollInProgress) null else shot
         LaunchedEffect(hd, settled?.id) {
-            if (settled == null) return@LaunchedEffect hd.view(null)
+            if (settled == null) return@LaunchedEffect
             if (hd.image(settled) != null) hdTick++ else hd.view(settled)
+            val at = items.indexOfFirst { it.id == settled.id }
+            listOfNotNull(items.getOrNull(at - 1), items.getOrNull(at + 1)).forEach { hd.preload(it) }
+            hdTick++
         }
         LaunchedEffect(hd) {
             hd.written.collect { id ->

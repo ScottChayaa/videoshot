@@ -75,7 +75,7 @@ class HdCapture(
     /** 播放器目前載著哪支影片；播放器被釋放重建後是另一個物件，對不上就重載 */
     private var loaded: Triple<ClipPlayer, String, Boolean>? = null
 
-    /** Lightbox 正在看的那張；null＝拖動中或關掉了 */
+    /** Lightbox 停下來看的那張；null＝關掉了。換到別支影片時，還在載入的直接放下 */
     fun view(shot: ShotRow?) {
         val r = running
         val current = (r?.work as? Work.View)?.shot

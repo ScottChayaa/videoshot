@@ -5,11 +5,12 @@ import com.xenyaa.videoshot.data.repo.model.ShotRow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 
-/** 假的 720p：[disk] 是「硬碟上有」的圖，[image] 讀到就放進 [memory]（[peek] 看得到） */
+/** 假的 720p：[disk] 是「硬碟上有」的圖，[image]、[preload] 讀到就放進 [memory]（[peek] 看得到）；[seen] 記 [image] 讀過的（算看過） */
 class FakeLightboxHd : LightboxHd {
     val disk = mutableMapOf<Long, ImageBitmap>()
     val memory = mutableMapOf<Long, ImageBitmap>()
     val viewed = mutableListOf<ShotRow?>()
+    val seen = mutableListOf<Long>()
     val paused = mutableListOf<Boolean>()
 
     /** 【截圖】等它才回 */
@@ -18,7 +19,14 @@ class FakeLightboxHd : LightboxHd {
 
     override fun peek(shotId: Long): ImageBitmap? = memory[shotId]
 
-    override suspend fun image(shot: ShotRow): ImageBitmap? = disk[shot.id]?.also { memory[shot.id] = it }
+    override suspend fun image(shot: ShotRow): ImageBitmap? = disk[shot.id]?.also {
+        seen += shot.id
+        memory[shot.id] = it
+    }
+
+    override suspend fun preload(shot: ShotRow) {
+        disk[shot.id]?.let { memory[shot.id] = it }
+    }
 
     override fun view(shot: ShotRow?) {
         viewed += shot
