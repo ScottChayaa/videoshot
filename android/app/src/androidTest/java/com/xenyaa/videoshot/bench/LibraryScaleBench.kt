@@ -264,7 +264,6 @@ class LibraryScaleBench {
             while (lo < hi) { val mid = (lo + hi) / 2; if (cdf[mid] < x) lo = mid + 1 else hi = mid }
             return (0x4E00 + lo).toChar()
         }
-        val kinds = listOf("person", "pet", "topic", "other")
         val conn = BundledSQLiteDriver().open(dbFile.path)
         try {
             conn.execSQL("PRAGMA journal_mode = WAL")
@@ -279,8 +278,8 @@ class LibraryScaleBench {
             conn.prepare("INSERT INTO video VALUES (?, 't', 'c', '2020-01-01T00:00:00Z', 600, 'public', NULL, 0)").use { st ->
                 for (v in 0 until 50_000) { st.bindText(1, "v$v"); st.step(); st.reset() }
             }
-            conn.prepare("INSERT INTO tag(id, name, kind, aliases) VALUES (?, ?, ?, '[]')").use { st ->
-                for (t in 1..500) { st.bindLong(1, t.toLong()); st.bindText(2, "標籤$t"); st.bindText(3, kinds[t % 4]); st.step(); st.reset() }
+            conn.prepare("INSERT INTO tag(id, name, aliases) VALUES (?, ?, '[]')").use { st ->
+                for (t in 1..500) { st.bindLong(1, t.toLong()); st.bindText(2, "標籤$t"); st.step(); st.reset() }
             }
             conn.execSQL("COMMIT")
             val base = java.time.LocalDate.of(2006, 1, 1)
