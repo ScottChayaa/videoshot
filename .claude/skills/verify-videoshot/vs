@@ -1,0 +1,323 @@
+#!/usr/bin/env bash
+# verify-videoshot 的實機驅動工具：每次點擊前自動確認前景是 videoshot
+# 用法見同目錄 SKILL.md；`vs help` 列出子指令
+set -euo pipefail
+
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+export PATH="$PATH:$ANDROID_HOME/platform-tools"
+PKG=com.xenyaa.videoshot
+ACT=$PKG/.MainActivity
+REPO="$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)"
+RUN_ID="${VS_RUN:-default}"
+OUT="$REPO/tmp/verify/$RUN_ID"
+STATE="$REPO/tmp/verify/.state"
+mkdir -p "$OUT" "$STATE"
+
+# 絕不能點的（無論任何旗標）：取圖精靈右上角【✕】會清掉 scott 的草稿
+HARD_BLOCK='^放棄這次取圖$'
+# 會改圖庫或對外送出的，要加 --mutate 才點（先 snapshot）
+MUTATE_RE='刪除|上傳|發布|還原|登出|封存|移除|清除|匯入|備份'
+
+die() { echo "vs: $*" >&2; exit 1; }
+
+need_device() {
+  command -v adb >/dev/null || die "找不到 adb（ANDROID_HOME=$ANDROID_HOME）"
+  local n; n=$(adb devices | awk 'NR>1 && $2=="device"' | wc -l)
+  [ "$n" = 1 ] || die "要剛好一台已授權的裝置，現在是 $n 台（adb devices）"
+}
+
+# 前景檢查：最上層 resumed 的 Activity 是 videoshot，且沒有別的 app 的視窗拿著焦點
+focus_ok() {
+  local top cur
+  top=$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity' || true)
+  cur=$(adb shell dumpsys window | grep -E 'mCurrentFocus=' | grep -v 'mCurrentFocus=null' || true)
+  [[ "$top" == *"$PKG"* ]] || return 1
+  # 背螢幕（副螢幕）可能有自己的焦點視窗，只擋「通知欄、別的 app」
+  if echo "$cur" | grep -qE 'NotificationShade|StatusBar'; then return 1; fi
+  echo "$cur" | grep -q "$PKG" || echo "$cur" | grep -qE 'PopupWindow' || return 1
+}
+
+require_focus() {
+  focus_ok || {
+    adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' >&2
+    die "前景不是 videoshot，停下（不在別的 app 裡點擊或打字）"
+  }
+  adb shell dumpsys window | grep -q 'isKeyguardShowing=true' && die "手機已上鎖，請 scott 解鎖"
+  return 0
+}
+
+dump_xml() { # $1 = 輸出路徑
+  adb shell uiautomator dump /sdcard/vs-ui.xml >/dev/null 2>&1 || die "uiautomator dump 失敗（畫面在動畫中就再試一次）"
+  adb pull /sdcard/vs-ui.xml "$1" >/dev/null 2>&1
+}
+
+# 依文字或 content-desc 找元素，印出「中心x 中心y 文字 描述 bounds」
+find_nodes() { # $1 xml, $2 query, $3 mode(exact|contains)
+  python3 -I - "$1" "$2" "$3" <<'PY'
+import sys, re, html
+xml, q, mode = sys.argv[1], sys.argv[2], sys.argv[3]
+for m in re.finditer(r'<node [^>]*>', open(xml, encoding='utf-8').read()):
+    n = m.group(0)
+    g = lambda k: html.unescape(re.search(r' %s="([^"]*)"' % k, n).group(1))
+    t, d, b = g('text'), g('content-desc'), g('bounds')
+    hit = (q in (t, d)) if mode == 'exact' else (q in t or q in d)
+    if hit and (t or d):
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', b))
+        print(f"{(x1+x2)//2}\t{(y1+y2)//2}\t{t}\t{d}\t{b}")
+PY
+}
+
+list_nodes() { # $1 xml
+  python3 -I - "$1" <<'PY'
+import sys, re, html
+for m in re.finditer(r'<node [^>]*>', open(sys.argv[1], encoding='utf-8').read()):
+    n = m.group(0)
+    g = lambda k: html.unescape(re.search(r' %s="([^"]*)"' % k, n).group(1))
+    t, d, b = g('text'), g('content-desc'), g('bounds')
+    if t or d:
+        print(f"{b}\ttext={t!r}\tdesc={d!r}")
+PY
+}
+
+blocked_at() { # $1 xml, $2 x, $3 y：該點落在禁按元素內就印出它
+  python3 -I - "$1" "$2" "$3" "$HARD_BLOCK" <<'PY'
+import sys, re, html
+xml, x, y, pat = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+for m in re.finditer(r'<node [^>]*>', open(xml, encoding='utf-8').read()):
+    n = m.group(0)
+    d = html.unescape(re.search(r' content-desc="([^"]*)"', n).group(1))
+    x1, y1, x2, y2 = map(int, re.findall(r'\d+', re.search(r' bounds="([^"]*)"', n).group(1)))
+    if re.search(pat, d) and x1 <= x <= x2 and y1 <= y <= y2:
+        print(d)
+PY
+}
+
+cmd_doctor() {
+  need_device
+  local model size pkg ver upd flags apk
+  model=$(adb shell getprop ro.product.model | tr -d '\r')
+  size=$(adb shell wm size | tr -d '\r' | tail -1)
+  pkg=$(adb shell dumpsys package $PKG)
+  [ -n "$(echo "$pkg" | grep versionName)" ] || die "手機上沒裝 $PKG"
+  ver=$(echo "$pkg" | grep -m1 versionName | xargs)
+  upd=$(echo "$pkg" | grep -m1 lastUpdateTime | xargs)
+  flags=$(echo "$pkg" | grep -m1 -E '^\s+flags=\[' | xargs)
+  echo "裝置：$model（$size）"
+  echo "app：$ver｜$upd｜$flags"
+  [[ "$flags" == *DEBUGGABLE* ]] && echo "版本：開發測試版（run-as、snapshot 可用）" \
+    || echo "版本：效能量測版或正式版（不可 run-as：snapshot／restore 不能用）"
+  apk="$REPO/android/app/build/outputs/apk/debug/app-debug.apk"
+  [ -f "$apk" ] && echo "本機 app-debug.apk：$(date -r "$apk" '+%F %T')（比手機的 lastUpdateTime 新就代表手機上不是最新版，要 adb install -r）"
+  adb shell dumpsys window | grep -m1 -oE 'isKeyguardShowing=\w+'
+  adb shell dumpsys power | grep -m1 -oE 'mWakefulness=\w+'
+  [ -f "$STATE/wake.pid" ] && kill -0 "$(cat "$STATE/wake.pid")" 2>/dev/null \
+    && echo "保持喚醒：執行中（pid $(cat "$STATE/wake.pid")）" || echo "保持喚醒：沒在跑（超過幾分鐘的流程先 vs wake start）"
+  [ -f "$STATE/snapshot.tar" ] && echo "⚠️ 有未還原的快照 $STATE/snapshot.tar（驗完要 vs restore）"
+  if focus_ok; then echo "前景：videoshot"; else echo "前景：不是 videoshot"; fi
+}
+
+cmd_launch() {
+  need_device
+  adb shell am start -n $ACT >/dev/null
+  for _ in $(seq 1 20); do
+    sleep 0.5
+    if focus_ok; then
+      dump_xml "$STATE/launch.xml"
+      if [ -n "$(find_nodes "$STATE/launch.xml" 照片 exact)" ] || [ -n "$(find_nodes "$STATE/launch.xml" 剪輯 exact)" ]; then
+        echo "就緒：videoshot 在前景，底部導覽已出現"; return 0
+      fi
+    fi
+  done
+  die "10 秒內沒看到底部導覽（可能卡在白畫面、導覽頁或精靈裡），先 vs dump 看畫面"
+}
+
+cmd_dump() { # [名稱]
+  need_device
+  local name="${1:-ui}"
+  dump_xml "$OUT/$name.xml"
+  list_nodes "$OUT/$name.xml"
+  echo "（存在 $OUT/$name.xml）" >&2
+}
+
+cmd_find() { # 文字 [--contains]
+  need_device
+  local mode=exact; [ "${2:-}" = --contains ] && mode=contains
+  dump_xml "$STATE/find.xml"
+  find_nodes "$STATE/find.xml" "$1" "$mode"
+}
+
+cmd_tap() { # 文字 [--contains] [--nth N] [--mutate]
+  need_device
+  local q="$1"; shift
+  local mode=exact nth=1 mutate=0
+  while [ $# -gt 0 ]; do case "$1" in
+    --contains) mode=contains;; --nth) nth="$2"; shift;; --mutate) mutate=1;;
+    *) die "不認得的參數 $1";; esac; shift; done
+  require_focus
+  dump_xml "$STATE/tap.xml"
+  local hits; hits=$(find_nodes "$STATE/tap.xml" "$q" "$mode")
+  [ -n "$hits" ] || die "畫面上找不到「$q」（vs dump 看目前有什麼）"
+  local count; count=$(echo "$hits" | wc -l)
+  if [ "$count" -gt 1 ] && [ "$nth" = 1 ] && [ "${VS_ANY:-0}" != 1 ]; then
+    echo "$hits" >&2; die "「$q」有 $count 個，用 --nth N 指定第幾個"
+  fi
+  local line; line=$(echo "$hits" | sed -n "${nth}p"); [ -n "$line" ] || die "沒有第 $nth 個「$q」"
+  IFS=$'\t' read -r x y t d b <<<"$line"
+  if echo "$t$d" | grep -qE "$HARD_BLOCK"; then die "「$t$d」在禁按清單裡，絕不點"; fi
+  if echo "$t$d" | grep -qE "$MUTATE_RE" && [ $mutate = 0 ]; then
+    die "「$t$d」會改圖庫或對外送出；確定要點（而且已 vs snapshot）就加 --mutate"
+  fi
+  adb shell input tap "$x" "$y"
+  echo "點了「${t:-$d}」@ $x,$y $b"
+}
+
+cmd_nav() { # 底部導覽：照片／剪輯／取圖／相簿／帳號（取同名元素裡最下面那個）
+  need_device; require_focus
+  dump_xml "$STATE/tap.xml"
+  local line; line=$(find_nodes "$STATE/tap.xml" "$1" exact | sort -t$'\t' -k2 -n | tail -1)
+  [ -n "$line" ] || die "找不到底部導覽「$1」（在全螢幕頁面裡？先 vs back）"
+  IFS=$'\t' read -r x y _ <<<"$line"
+  adb shell input tap "$x" "$y"; echo "切到「$1」"
+}
+
+cmd_tapxy() { # x y：只在沒有文字可用時才用
+  need_device; require_focus
+  dump_xml "$STATE/tap.xml"
+  local blk; blk=$(blocked_at "$STATE/tap.xml" "$1" "$2")
+  [ -z "$blk" ] || die "座標 $1,$2 落在禁按元素「$blk」上"
+  adb shell input tap "$1" "$2"; echo "點了 $1,$2"
+}
+
+cmd_swipe() { # x1 y1 x2 y2 [ms]
+  need_device; require_focus
+  adb shell input swipe "$1" "$2" "$3" "$4" "${5:-300}"
+}
+
+cmd_type() { # ascii 文字
+  need_device; require_focus
+  LC_ALL=C grep -q '[^ -~]' <<<"$1" && die "adb 只能打 ASCII，中文請改用既有選項或請 scott 輸入"
+  adb shell input text "$(printf '%s' "$1" | sed 's/ /%s/g')"
+}
+
+cmd_back() {
+  need_device; require_focus
+  adb shell input keyevent KEYCODE_BACK; sleep 0.6
+  focus_ok && echo "返回一次，仍在 videoshot" || die "返回後已離開 videoshot，停下（不要再點）"
+}
+
+cmd_shot() { # 名稱
+  need_device
+  local f="$OUT/${1:-shot}.png"
+  # 有背螢幕的手機有兩個 display，要指定主螢幕（HWC display 0），不然檔案開頭會混進警告文字
+  local d; d=$(adb shell dumpsys SurfaceFlinger --display-id | grep -m1 'HWC display 0' | grep -oE '^Display [0-9]+' | cut -d' ' -f2)
+  adb exec-out screencap -p ${d:+-d $d} > "$f"
+  head -c 4 "$f" | grep -q PNG || die "截圖不是 PNG：$(head -c 200 "$f")"
+  echo "$f"
+}
+
+cmd_logcat() { # TAG [秒數]
+  need_device
+  timeout "${2:-5}" adb logcat -v time -s "$1" > "$OUT/logcat-$1.txt" || true
+  echo "$OUT/logcat-$1.txt"
+}
+
+cmd_wake() { # start|stop
+  case "${1:-}" in
+    start)
+      if [ -f "$STATE/wake.pid" ] && kill -0 "$(cat "$STATE/wake.pid")" 2>/dev/null; then echo "已在跑"; return; fi
+      # keyevent 0（KEYCODE_UNKNOWN）會讓 mLastUserActivityTime 前進、畫面沒反應；KEYCODE_WAKEUP 沒用
+      nohup bash -c 'while true; do
+          if adb shell dumpsys window | grep -q "isKeyguardShowing=true"; then echo "$(date +%T) 已上鎖"; else adb shell input keyevent 0; fi
+          sleep 180; done' >"$STATE/wake.log" 2>&1 &
+      echo $! > "$STATE/wake.pid"; echo "保持喚醒已啟動（pid $!，紀錄 $STATE/wake.log）";;
+    stop)
+      [ -f "$STATE/wake.pid" ] && kill "$(cat "$STATE/wake.pid")" 2>/dev/null || true
+      rm -f "$STATE/wake.pid"; echo "保持喚醒已停止";;
+    *) die "vs wake start|stop";;
+  esac
+}
+
+# 整個 files/（library.db、cache.db、取圖草稿、設定、縮圖）打包到開發機；全部約幾 MB
+cmd_snapshot() {
+  need_device
+  [ -f "$STATE/snapshot.tar" ] && die "已經有一份未還原的快照 $STATE/snapshot.tar，先 vs restore 或確認後手動移走"
+  adb shell am force-stop $PKG
+  adb exec-out run-as $PKG tar -cf - files > "$STATE/snapshot.tar"
+  # 先寫成清單再 grep：grep -q 提早結束會讓 tar 收到 SIGPIPE，pipefail 下整條判定失敗
+  tar -tvf "$STATE/snapshot.tar" > "$STATE/snapshot.list"
+  grep -qE ' files/library\.db$' "$STATE/snapshot.list" || { rm -f "$STATE/snapshot.tar" "$STATE/snapshot.list"; die "快照裡沒有 library.db（不是開發測試版？）"; }
+  echo "快照完成：$(du -h "$STATE/snapshot.tar" | cut -f1)，$(wc -l < "$STATE/snapshot.list") 個項目；驗完一定要 vs restore"
+}
+
+cmd_restore() {
+  need_device
+  [ -s "$STATE/snapshot.tar" ] || die "沒有快照可還原"
+  adb shell am force-stop $PKG
+  adb push "$STATE/snapshot.tar" /data/local/tmp/vs-snapshot.tar >/dev/null 2>&1
+  adb shell chmod 644 /data/local/tmp/vs-snapshot.tar
+  # 先解到旁邊的資料夾，成功才換掉 files/，解壓失敗時原資料不動
+  adb shell "run-as $PKG sh -c 'rm -rf vs-restore && mkdir vs-restore && tar -xf /data/local/tmp/vs-snapshot.tar -C vs-restore && [ -f vs-restore/files/library.db ] && rm -rf files && mv vs-restore/files files && rmdir vs-restore'" \
+    || die "還原失敗，手機上的 files/ 沒被換掉；快照保留在 $STATE/snapshot.tar"
+  adb shell rm -f /data/local/tmp/vs-snapshot.tar
+  local a b
+  a=$(wc -l < "$STATE/snapshot.list"); b=$(adb shell run-as $PKG find files | wc -l)
+  [ "$a" -le "$b" ] || die "還原後項目數不符（快照 $a／手機 $b），快照保留在 $STATE/snapshot.tar"
+  mv "$STATE/snapshot.tar" "$OUT/snapshot-restored-$(date +%H%M%S).tar"; rm -f "$STATE/snapshot.list"
+  echo "已還原（快照移到 $OUT 留底）"
+}
+
+cmd_snapshot_drop() { # 這輪沒改到資料：快照不還原，直接移到證據資料夾留底
+  [ -f "$STATE/snapshot.tar" ] || die "沒有快照"
+  mv "$STATE/snapshot.tar" "$OUT/snapshot-unused-$(date +%H%M%S).tar"; rm -f "$STATE/snapshot.list"
+  echo "快照沒還原，移到 $OUT 留底"
+}
+
+cmd_tablet() { # on|off：模擬平板寬度（853dp → 5 欄）
+  need_device
+  case "${1:-}" in
+    on) adb shell wm size 1280x800; adb shell wm density 240; touch "$STATE/wm-changed"; echo "已切成平板寬度";;
+    off) adb shell wm size reset; adb shell wm density reset; rm -f "$STATE/wm-changed"; echo "已還原螢幕尺寸";;
+    *) die "vs tablet on|off";; esac
+}
+
+cmd_net() { # off|on：Wi-Fi 與行動數據一起關／開
+  need_device
+  case "${1:-}" in
+    off) adb shell svc wifi disable; adb shell svc data disable; touch "$STATE/net-off"; sleep 2
+         adb shell ping -c1 -W2 8.8.8.8 >/dev/null 2>&1 && echo "⚠️ 還連得上網路" || echo "已斷網（ping 不通）";;
+    on) adb shell svc data enable; adb shell svc wifi enable; rm -f "$STATE/net-off"; echo "已恢復網路";;
+    *) die "vs net off|on";; esac
+}
+
+cmd_cleanup() {
+  cmd_wake stop
+  if [ -f "$STATE/snapshot.tar" ]; then echo "⚠️ 還有未還原的快照：這輪改過圖庫就 vs restore"; fi
+  # 只還原這輪改過的系統狀態；不解除安裝、不清資料
+  if [ -f "$STATE/wm-changed" ]; then adb shell wm size reset; adb shell wm density reset; rm -f "$STATE/wm-changed"; fi
+  if [ -f "$STATE/net-off" ]; then adb shell svc data enable; adb shell svc wifi enable; rm -f "$STATE/net-off"; fi
+  echo "證據保留在 $OUT"
+}
+
+case "${1:-help}" in
+  doctor) cmd_doctor;;
+  launch) cmd_launch;;
+  dump) shift; cmd_dump "$@";;
+  find) shift; cmd_find "$@";;
+  tap) shift; cmd_tap "$@";;
+  tap-xy) shift; cmd_tapxy "$@";;
+  nav) shift; cmd_nav "$@";;
+  swipe) shift; cmd_swipe "$@";;
+  type) shift; cmd_type "$@";;
+  back) cmd_back;;
+  shot) shift; cmd_shot "$@";;
+  logcat) shift; cmd_logcat "$@";;
+  wake) shift; cmd_wake "$@";;
+  tablet) shift; cmd_tablet "$@";;
+  net) shift; cmd_net "$@";;
+  snapshot) cmd_snapshot;;
+  restore) cmd_restore;;
+  snapshot-drop) cmd_snapshot_drop;;
+  cleanup) cmd_cleanup;;
+  focus) need_device; focus_ok && echo "前景：videoshot" || { echo "前景：不是 videoshot"; exit 1; };;
+  help|*) sed -n '/^case "\${1:-help}"/,/^esac/p' "$0" | grep -oE '^  [a-z-]+\)' | tr -d ' )' | paste -sd' ';;
+esac
