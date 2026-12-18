@@ -72,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -377,7 +378,8 @@ fun LightboxScreen(
                     // 720p 在放大途中換上來，上限跟著變、目前的縮放不還原（rememberZoomableState 每次重組都套用新的 zoomSpec）
                     val hasHd = remember(pageShot.id, hdTick) { hd?.peek(pageShot.id) != null }
                     val maxZoom = if (hasHd) HD_MAX_ZOOM else THUMB_MAX_ZOOM
-                    val zoom = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = maxZoom))
+                    // 跟著照片編號記：刪除是就地拔掉那一列，同一頁換成下一張時不能沿用上一張的縮放
+                    val zoom = key(pageShot.id) { rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = maxZoom)) }
                     // 圖的寬高比量小圖框：它照圖本身的比例排版，拿不到圖時是 16:9 的預留框；720p 是同一支影片、比例一樣
                     var aspect by remember(pageShot.id) { mutableFloatStateOf(16f / 9f) }
                     zoom.setContentLocation(FitContentLocation(aspect))

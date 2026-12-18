@@ -4,7 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -113,6 +119,32 @@ class LightboxZoomTest {
         assertEquals(1, lastIndex)
         swipe(up = false)
         assertEquals("滑回來的那張已經是原大小，一滑就換", 0, lastIndex)
+    }
+
+    /** 刪除是就地拔掉那一列、Lightbox 不關：同一頁換成下一張，縮放不能跟著留下來 */
+    @Test
+    fun 放大中刪掉這張_下一張是原大小() {
+        val hd = FakeLightboxHd().apply { rows.forEach { disk[it.id] = ImageBitmap(720, 1280) } }
+        compose.setContent {
+            var items by remember { mutableStateOf(rows) }
+            VideoshotTheme {
+                LightboxScreen(
+                    items = items, hasMore = false, startIndex = 0, loader = loader,
+                    onClose = {}, onLoadMore = {}, onIndexChange = { lastIndex = it },
+                    actions = LightboxActions(onDelete = { shot -> items = items.filterNot { it.id == shot.id } }),
+                    hd = hd,
+                )
+            }
+        }
+        compose.waitForIdle()
+        doubleTap()
+        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("刪除").performClick()
+        compose.onNodeWithText("刪除").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("片段2").assertExists()
+        swipe(up = true)
+        assertEquals("下一張是原大小，一滑就換", 1, lastIndex)
     }
 
     @Test
