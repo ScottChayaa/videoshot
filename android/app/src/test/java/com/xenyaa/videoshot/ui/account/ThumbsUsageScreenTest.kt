@@ -11,7 +11,7 @@ import androidx.compose.ui.test.performClick
 import com.xenyaa.videoshot.backfill.BackfillProgress
 import com.xenyaa.videoshot.core.format.formatBytes
 import com.xenyaa.videoshot.hd.HdBackgroundStatus
-import java.time.LocalDateTime
+import java.time.LocalDate
 import java.time.ZoneId
 import com.xenyaa.videoshot.ui.theme.VideoshotTheme
 import androidx.compose.ui.unit.dp
@@ -229,10 +229,18 @@ class ThumbsUsageScreenTest {
     }
 
     @Test
-    fun 冷卻中顯示背景補圖已暫停與時間() {
-        val until = LocalDateTime.of(2026, 12, 15, 18, 30).atZone(ZoneId.systemDefault()).toEpochSecond()
+    fun 冷卻到今天顯示幾點後繼續與沙漏() {
+        val until = LocalDate.now().atTime(23, 59).atZone(ZoneId.systemDefault()).toEpochSecond()
         usage(hdStatus = HdBackgroundStatus.Paused(until))
-        compose.onNodeWithText("背景補圖已暫停：YouTube 暫時限制連線（12/15 18:30）").assertIsDisplayed()
+        compose.onNodeWithText("YouTube 暫時限制連線，23:59 後繼續").assertIsDisplayed()
+        compose.onNodeWithTag(HD_PAUSED_ICON_TAG, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun 冷卻到明天加上明天() {
+        val until = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
+        usage(hdStatus = HdBackgroundStatus.Paused(until))
+        compose.onNodeWithText("YouTube 暫時限制連線，明天 00:00 後繼續").assertIsDisplayed()
     }
 
     @Test

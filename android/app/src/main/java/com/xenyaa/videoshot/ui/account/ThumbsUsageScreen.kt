@@ -2,6 +2,7 @@ package com.xenyaa.videoshot.ui.account
 
 import com.xenyaa.videoshot.hd.HdBackgroundStatus
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.background
@@ -15,11 +16,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +45,7 @@ import com.xenyaa.videoshot.ui.common.VsRadioRow
 import com.xenyaa.videoshot.ui.common.VsSettingDivider
 import com.xenyaa.videoshot.ui.common.VsSettingGroup
 import com.xenyaa.videoshot.ui.common.VsSettingNote
+import com.xenyaa.videoshot.ui.icons.VsIcons
 import com.xenyaa.videoshot.ui.theme.AppTheme
 
 /**
@@ -92,9 +96,9 @@ fun ThumbsUsageScreen(
             }
             VsSettingNote("小圖沒有容量上限；720p 大圖最多 2 GB，超過時刪最久沒看過的")
 
-            // ⏳ 文案草稿：整合測試時給 scott 看實際畫面再定（規格第七節「被擋住時的說明」）
+            // 暫停那行 scott 2026-12-18 定案；⏳ 上限那行還是草稿（規格第七節「被擋住時的說明」）
             when (hdStatus) {
-                is HdBackgroundStatus.Paused -> VsSettingNote("背景補圖已暫停：YouTube 暫時限制連線（${formatUntil(hdStatus.untilSec)}）")
+                is HdBackgroundStatus.Paused -> HdPausedNote("YouTube 暫時限制連線，${formatUntil(hdStatus.untilSec)} 後繼續")
                 HdBackgroundStatus.DailyLimit -> VsSettingNote("今天的背景補圖已達上限")
                 HdBackgroundStatus.Running -> Unit
             }
@@ -171,8 +175,33 @@ private fun UsageRow(label: String, bytes: Long) {
 }
 
 /** 冷卻到幾點，手機時區，例如 `12/15 18:30` */
-private fun formatUntil(sec: Long): String =
-    Instant.ofEpochSecond(sec).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M/d HH:mm"))
+/** 暫停那行前面的沙漏，給測試找 */
+internal const val HD_PAUSED_ICON_TAG = "hdPausedIcon"
+
+/** 跟 [VsSettingNote] 同樣式，前面多一個灰色沙漏：暫停是暫時的、會自己恢復，不用警告色 */
+@Composable
+private fun HdPausedNote(text: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = AppTheme.spacing.s4, end = AppTheme.spacing.s4, bottom = AppTheme.spacing.s4),
+        horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(VsIcons.Hourglass, contentDescription = null, tint = AppTheme.colors.textDim, modifier = Modifier.size(16.dp).testTag(HD_PAUSED_ICON_TAG))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = AppTheme.colors.textDim)
+    }
+}
+
+/** 冷卻最長到隔天 0 點：今天只寫時間，明天加「明天」，其他（例如改過時鐘）寫日期 */
+private fun formatUntil(sec: Long): String {
+    val at = Instant.ofEpochSecond(sec).atZone(ZoneId.systemDefault())
+    val time = at.format(DateTimeFormatter.ofPattern("HH:mm"))
+    val today = LocalDate.now()
+    return when (at.toLocalDate()) {
+        today -> time
+        today.plusDays(1) -> "明天 $time"
+        else -> at.format(DateTimeFormatter.ofPattern("M/d HH:mm"))
+    }
+}
 
 /**
  * 細進度條(原型回填進度):4dp 高、`accentWeak` 軌道、`accent` 進度、全圓角。
