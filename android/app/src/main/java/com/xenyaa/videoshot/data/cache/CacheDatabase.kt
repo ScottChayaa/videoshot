@@ -19,7 +19,7 @@ import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
  */
 @Database(
     entities = [ThumbStateEntity::class, DraftEntity::class, FacetRecentEntity::class, EditDraftEntity::class, EditTaskEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class CacheDatabase : RoomDatabase() {

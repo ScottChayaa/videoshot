@@ -77,6 +77,16 @@ val CACHE_MIGRATION_7_8: Migration = object : Migration(7, 8) {
     }
 }
 
+/**
+ * v8→v9：拿掉「不像一次」與「不像兩次就不截」（規格第七節「720p 大圖」，2026-12-18），舊的 `unlike_once`、`skip` 改回 `none` 重截。
+ * `skip` 分不出是不像還是不能嵌入；不能嵌入的重抓一次影片頁就會再記回來。表結構不變
+ */
+val CACHE_MIGRATION_8_9: Migration = object : Migration(8, 9) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("UPDATE thumb_state SET hd_state = 'none', hd_bytes = 0 WHERE hd_state IN ('unlike_once', 'skip')")
+    }
+}
+
 /** cache.db 的遷移清單。它不進備份，沒有備份相容性的問題（規格第四節）。 */
 val CACHE_MIGRATIONS: Array<Migration> =
-    arrayOf(CACHE_MIGRATION_1_2, CACHE_MIGRATION_2_3, CACHE_MIGRATION_3_4, CACHE_MIGRATION_4_5, CACHE_MIGRATION_5_6, CACHE_MIGRATION_6_7, CACHE_MIGRATION_7_8)
+    arrayOf(CACHE_MIGRATION_1_2, CACHE_MIGRATION_2_3, CACHE_MIGRATION_3_4, CACHE_MIGRATION_4_5, CACHE_MIGRATION_5_6, CACHE_MIGRATION_6_7, CACHE_MIGRATION_7_8, CACHE_MIGRATION_8_9)

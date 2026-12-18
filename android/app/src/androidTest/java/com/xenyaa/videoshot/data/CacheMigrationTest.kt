@@ -299,4 +299,37 @@ class CacheMigrationTest {
             v7db.close()
         }
     }
+
+    @Test fun v8升到v9不像與不截改回沒有() = runTest {
+        val file = File(tmp.root, "cache-v8.db")
+        // v8 的建表 SQL 一字不差取自 app/schemas/com.xenyaa.videoshot.data.cache.CacheDatabase/8.json
+        BundledSQLiteDriver().open(file.path).let { c ->
+            try {
+                c.execSQL("CREATE TABLE IF NOT EXISTS `thumb_state` (`shot_id` INTEGER NOT NULL, `video_id` TEXT NOT NULL, `sb_level` INTEGER, `frame_index` INTEGER, `state` TEXT NOT NULL, `attempts` INTEGER NOT NULL, `next_try_at` INTEGER NOT NULL, `lost_reason` TEXT, `hd_state` TEXT NOT NULL DEFAULT 'none', `hd_seen_at` INTEGER, `hd_bytes` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`shot_id`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `draft` (`video_id` TEXT NOT NULL, `step` INTEGER NOT NULL, `payload` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, `id` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `facet_recent` (`kind` INTEGER NOT NULL, `ref_id` INTEGER NOT NULL, `used_at` INTEGER NOT NULL, PRIMARY KEY(`kind`, `ref_id`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `edit_draft` (`orientation` TEXT NOT NULL, `payload` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, `id` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `edit_task` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `state` TEXT NOT NULL, `progress` INTEGER NOT NULL, `title` TEXT NOT NULL, `orientation` TEXT NOT NULL, `duration_ms` INTEGER NOT NULL, `payload` TEXT NOT NULL, `auto_upload` INTEGER NOT NULL, `fail_reason` TEXT, `skipped_sources` INTEGER NOT NULL, `gallery_uri` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `failed_step` TEXT, `upload_url` TEXT, `video_id` TEXT, `privacy` TEXT NOT NULL DEFAULT 'unlisted', `recording_date` TEXT)")
+                c.execSQL("CREATE INDEX IF NOT EXISTS `index_thumb_state_video_id` ON `thumb_state` (`video_id`)")
+                c.execSQL("INSERT INTO thumb_state VALUES (1, 'v1', 3, 0, 'ok', 0, 0, NULL, 'ok', 500, 1234)")
+                c.execSQL("INSERT INTO thumb_state VALUES (2, 'v1', 3, 1, 'ok', 0, 0, NULL, 'unlike_once', 500, 0)")
+                c.execSQL("INSERT INTO thumb_state VALUES (3, 'v1', 3, 2, 'ok', 0, 0, NULL, 'skip', 500, 0)")
+                c.execSQL("INSERT INTO thumb_state VALUES (4, 'v2', 3, 0, 'ok', 0, 0, NULL, 'unplayable', NULL, 0)")
+                c.execSQL("PRAGMA user_version = 8")
+            } finally {
+                c.close()
+            }
+        }
+        val v8db = Room.databaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, CacheDatabase::class.java, file.path)
+            .setDriver(BundledSQLiteDriver())
+            .addMigrations(*CACHE_MIGRATIONS)
+            .build()
+        try {
+            val repo = RoomCacheRepo(v8db, Dispatchers.IO)
+            assertEquals(listOf("ok", "none", "none", "unplayable"), (1L..4L).map { repo.thumbState(it)!!.hdState })
+            assertEquals(1234L, repo.thumbState(1)!!.hdBytes)
+        } finally {
+            v8db.close()
+        }
+    }
 }
