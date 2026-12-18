@@ -114,8 +114,11 @@ class HdBackground(
         }
     }
 
-    override suspend fun report(shot: ShotRow, outcome: HdOutcome) {
+    override suspend fun report(shot: ShotRow, outcome: HdOutcome): Boolean {
         val video = shot.videoId
+        // 斷網時的失敗是網路造成的，不算那支影片的（規格：沒網路不進冷卻）
+        val offline = !conditions.online()
+        if (offline && (outcome == HdOutcome.FAILED || outcome == HdOutcome.NO_PAGE)) return false
         val step = hdStep(outcome)
         if (step.cooldown) cooldown.stop(nowSec())
         if (step.toBack) {
@@ -127,15 +130,17 @@ class HdBackground(
             cooldown.reset()
             resetFor = video
         }
+        // 斷網或省電：手上這張做完就停
+        return !step.cooldown && !step.toBack && !offline && !conditions.powerSave()
     }
 
-    /** 換影片（或重挑排到後面的）先停一下；換影片才算今天一支 */
+    /** 換影片或重挑排到後面的：先停一下、算今天一支（只剩一支壞影片時，一天最多重抓上限那麼多次） */
     private suspend fun start(shots: List<ShotRow>): List<ShotRow> {
         val video = shots.first().videoId
         if (video != lastVideo || video in back) {
             sleep(hdVideoGapMs(random()))
+            daily.add(dayOf(nowSec()))
             if (video != lastVideo) {
-                daily.add(dayOf(nowSec()))
                 lastVideo = video
                 resetFor = null
             }

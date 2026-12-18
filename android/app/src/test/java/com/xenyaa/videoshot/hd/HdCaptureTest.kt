@@ -52,11 +52,24 @@ class HdCaptureTest {
         val batches = ArrayDeque<List<ShotRow>>()
         val reports = mutableListOf<Pair<Long, HdOutcome>>()
         var asked = 0
-        override suspend fun next(): List<ShotRow>? { asked++; return batches.removeFirstOrNull() }
-        override suspend fun report(shot: ShotRow, outcome: HdOutcome) { reports += shot.id to outcome }
+        var keepGoing = true
+        var throwsLeft = 0
+        var gate: CompletableDeferred<Unit>? = null
+        override suspend fun next(): List<ShotRow>? {
+            asked++
+            if (throwsLeft > 0) { throwsLeft--; error("讀不到") }
+            // 先決定回什麼再等：等的途中加進來的是下一次的事
+            val batch = batches.removeFirstOrNull()
+            gate?.let { gate = null; it.await() }
+            return batch
+        }
+        override suspend fun report(shot: ShotRow, outcome: HdOutcome): Boolean {
+            reports += shot.id to outcome
+            return keepGoing
+        }
     }
 
-    private inner class Env(scope: TestScope) {
+    private inner class Env(scope: TestScope, unpaused: Boolean = true) {
         val player = FakeClipPlayer().apply {
             grabJpeg = byteArrayOf(1)
             frameJpeg = byteArrayOf(9, 9)
@@ -90,7 +103,11 @@ class HdCaptureTest {
             // 扮演 HdPlayerHost
             scope.backgroundScope.launch { slot.wanted.collect { slot.attach(if (it) player else null) } }
             scope.backgroundScope.launch { capture.written.collect { written += it } }
+            // 扮演 AppRoot：畫面在前景
+            if (unpaused) capture.setPaused(false)
             scope.runCurrent()
+            // 回到前景時那一次（沒事）不算，測試從這之後數
+            bg.asked = 0
         }
 
         fun ownSmall(s: ShotRow, bytes: ByteArray = byteArrayOf(5)) {
@@ -477,6 +494,49 @@ class HdCaptureTest {
         e.capture.wake()
         settle()
         assertEquals(0, e.bg.asked)
+    }
+
+    @Test
+    fun 沒有畫面解除暫停前不跟背景要() = runTest {
+        val e = Env(this, unpaused = false)
+        e.bg.batches.addLast(listOf(shot(1, "v1")))
+        e.capture.wake()
+        settle()
+        assertEquals(0, e.bg.asked)
+    }
+
+    @Test
+    fun 背景回報說停就放下這批剩下的() = runTest {
+        val e = Env(this)
+        e.bg.keepGoing = false
+        e.bg.batches.addLast(listOf(shot(1, "v1", 10.0), shot(2, "v1", 20.0)))
+        e.capture.wake()
+        settle()
+        assertEquals(listOf(1L to HdOutcome.WRITTEN), e.bg.reports)
+    }
+
+    @Test
+    fun 跟背景要時出錯_等叫醒才再要() = runTest {
+        val e = Env(this)
+        e.bg.throwsLeft = 5
+        e.capture.wake()
+        settle()
+        assertEquals(1, e.bg.asked)
+    }
+
+    @Test
+    fun 要的途中被叫醒_回沒事也再要一次() = runTest {
+        val e = Env(this)
+        val gate = CompletableDeferred<Unit>()
+        e.bg.gate = gate
+        e.capture.wake()
+        runCurrent()
+        assertEquals(1, e.bg.asked)
+        e.bg.batches.addLast(listOf(shot(1, "v1")))
+        e.capture.wake()
+        gate.complete(Unit)
+        settle()
+        assertEquals(listOf(1L to HdOutcome.WRITTEN), e.bg.reports)
     }
 
     @Test

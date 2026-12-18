@@ -4,6 +4,7 @@ import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
 import com.xenyaa.videoshot.data.repo.FakeCacheRepo
 import com.xenyaa.videoshot.data.repo.model.ShotRow
 import com.xenyaa.videoshot.thumbs.FileThumbs
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -13,6 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import kotlin.coroutines.CoroutineContext
 
 class HdCacheKeeperTest {
 
@@ -31,8 +33,20 @@ class HdCacheKeeperTest {
         cache.setHd(ThumbStateEntity(id, video, 3, 0, "ok", 0, 0L, null), "ok", seenAt, bytes.toLong())
     }
 
-    private fun keeper(newest: List<ShotRow> = emptyList(), limit: Long = 1_000_000) =
-        HdCacheKeeper(cache, thumbs, newest = { newest }, nowSec = { 1_700_000_000L }, limitBytes = limit)
+    private fun keeper(newest: List<ShotRow> = emptyList(), limit: Long = 1_000_000, io: CoroutineDispatcher = Dispatchers.Unconfined) =
+        HdCacheKeeper(cache, thumbs, newest = { newest }, nowSec = { 1_700_000_000L }, limitBytes = limit, io = io)
+
+    @Test
+    fun 檢查檔案在不在不佔呼叫端的執行緒() = runTest {
+        stored(1, seenAt = 5)
+        var dispatched = 0
+        val io = object : CoroutineDispatcher() {
+            override fun isDispatchNeeded(context: CoroutineContext) = true
+            override fun dispatch(context: CoroutineContext, block: Runnable) { dispatched++; block.run() }
+        }
+        keeper(io = io).tidy()
+        assertTrue(dispatched > 0)
+    }
 
     @Test
     fun 檔案不見的改回沒有並扣掉大小() = runTest {

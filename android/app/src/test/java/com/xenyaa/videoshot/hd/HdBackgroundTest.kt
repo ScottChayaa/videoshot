@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -228,6 +229,46 @@ class HdBackgroundTest {
         assertEquals(listOf(1L), e.bg.next()!!.map { it.id })
         // 冷卻之後重挑它，照樣先停一段，不會連續一直抓
         assertEquals(listOf(7_500L, 3_600_000L, 7_500L), e.slept)
+    }
+
+    @Test
+    fun 截到一半斷網_失敗不算_不冷卻也不排後面() = runTest {
+        val e = Env(this)
+        val x = shot(1, "v1")
+        val y = shot(2, "v2")
+        e.library.newest = listOf(x, y)
+        e.library.all = listOf(x, y)
+        e.bg.next()
+        e.conditions.online = false
+        assertFalse(e.bg.report(x, HdOutcome.FAILED))
+        assertFalse(e.bg.report(x, HdOutcome.NO_PAGE))
+        assertEquals(0, e.cooldown.stops)
+        e.conditions.online = true
+        assertEquals(listOf(1L), e.bg.next()!!.map { it.id })
+    }
+
+    @Test
+    fun 截到一半開省電_手上這張做完就停() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        val b = shot(2, "v1")
+        e.library.newest = listOf(a, b)
+        e.library.all = listOf(a, b)
+        e.bg.next()
+        e.conditions.powerSave = true
+        assertFalse(e.bg.report(a, HdOutcome.WRITTEN))
+    }
+
+    @Test
+    fun 重挑排到後面的影片也算今天一支() = runTest {
+        val e = Env(this)
+        val x = shot(1, "v1")
+        e.library.newest = listOf(x)
+        e.library.all = listOf(x)
+        e.bg.next()
+        e.bg.report(x, HdOutcome.NO_PAGE)
+        e.bg.next()
+        assertEquals(2, e.daily.today("2026-12-18"))
     }
 
     @Test

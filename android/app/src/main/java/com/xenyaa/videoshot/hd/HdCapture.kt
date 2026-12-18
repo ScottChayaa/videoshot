@@ -2,7 +2,6 @@ package com.xenyaa.videoshot.hd
 
 import com.xenyaa.videoshot.core.hd.HdOutcome
 import com.xenyaa.videoshot.core.hd.HdPageDecision
-import com.xenyaa.videoshot.core.hd.hdStep
 import com.xenyaa.videoshot.core.hd.HdState
 import com.xenyaa.videoshot.core.hd.hdPageDecision
 import com.xenyaa.videoshot.core.hd.hdStateAfterCapture
@@ -32,8 +31,8 @@ interface HdBackgroundSource {
     /** 下一支影片要截的照片；要等（間隔、冷卻、條件）就在這裡等；沒事可做回 null，有事時 [HdCapture.wake] */
     suspend fun next(): List<ShotRow>?
 
-    /** 一張的結果；[HdOutcome.NOT_WANTED]＝狀態已經不是「沒有」，沒開影片 */
-    suspend fun report(shot: ShotRow, outcome: HdOutcome)
+    /** 一張的結果；[HdOutcome.NOT_WANTED]＝狀態已經不是「沒有」，沒開影片。回 false＝這批剩下的放下 */
+    suspend fun report(shot: ShotRow, outcome: HdOutcome): Boolean
 }
 
 /**
@@ -81,10 +80,14 @@ class HdCapture(
 
     /** 上一個工作：被取消的還在收尾時，下一個要等它真的停了才碰播放器 */
     private var lastJob: Job? = null
-    private var paused = false
+    /** 一開始是暫停：只有畫面在前景（`AppRoot` 解除）才有播放器；回填把程序單獨叫起來時不能截 */
+    private var paused = true
 
     /** 背景上次回「沒事」：等 [wake] 才再要，不然會一直問 */
     private var backgroundIdle = false
+
+    /** 叫醒的次數：背景在回答「沒事」的途中被叫醒，那個「沒事」已經過時 */
+    private var wakes = 0
 
     /** 抓成功的 watch page，同一支影片不重抓；失敗的不記 */
     private val pages = mutableMapOf<String, WatchPage>()
@@ -112,6 +115,7 @@ class HdCapture(
 
     /** 背景有新的事（前後張變了、條件變了）：沒在做事就去要 */
     fun wake() {
+        wakes++
         backgroundIdle = false
         pump()
     }
@@ -172,8 +176,9 @@ class HdCapture(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // 截不到就算了，不讓一張圖的意外拖垮整個工作
+                // 截不到就算了，不讓一張圖的意外拖垮整個工作；背景出錯就等叫醒，不然會一直重來
                 if (work is Work.Screenshot) work.result.complete(null)
+                if (work is Work.Background) backgroundIdle = true
             } finally {
                 if (running === r) {
                     running = null
@@ -184,12 +189,13 @@ class HdCapture(
         lastJob = r.job
     }
 
-    /** 跟背景要一批、逐張截；被擋、抓不到、分不出原因的這批就停（那支影片之後重挑） */
+    /** 跟背景要一批、逐張截；背景說停（被擋、抓不到、條件變了）這批剩下的就放下 */
     private suspend fun runBackground(r: Running) {
         val source = background ?: return
+        val asked = wakes
         val shots = source.next()
         if (shots == null) {
-            backgroundIdle = true
+            if (wakes == asked) backgroundIdle = true
             return
         }
         for (shot in shots) {
@@ -200,9 +206,7 @@ class HdCapture(
             } catch (e: Exception) {
                 HdOutcome.FAILED
             }
-            source.report(shot, outcome)
-            val step = hdStep(outcome)
-            if (step.cooldown || step.toBack) break
+            if (!source.report(shot, outcome)) break
         }
     }
 
