@@ -1,9 +1,12 @@
 package com.xenyaa.videoshot.hd
 
+import com.xenyaa.videoshot.core.hd.HdOutcome
 import com.xenyaa.videoshot.core.hd.HdPageDecision
+import com.xenyaa.videoshot.core.hd.hdStep
 import com.xenyaa.videoshot.core.hd.HdState
 import com.xenyaa.videoshot.core.hd.hdPageDecision
 import com.xenyaa.videoshot.core.hd.hdStateAfterCapture
+import com.xenyaa.videoshot.core.youtube.FetchResult
 import com.xenyaa.videoshot.core.youtube.WatchPage
 import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
 import com.xenyaa.videoshot.data.repo.CacheRepo
@@ -24,11 +27,21 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** 截圖工作用一次播放器最多這麼久：載入、跳秒數各有 [HD_LOAD_TIMEOUT_MS]，再留時間切畫質與截圖 */
 const val HD_JOB_TIMEOUT_MS: Long = 45_000L
 
+/** 背景補圖（第 2、3 級）：截圖工作沒有第 1 級的事時來要下一批 */
+interface HdBackgroundSource {
+    /** 下一支影片要截的照片；要等（間隔、冷卻、條件）就在這裡等；沒事可做回 null，有事時 [HdCapture.wake] */
+    suspend fun next(): List<ShotRow>?
+
+    /** 一張的結果；[HdOutcome.NOT_WANTED]＝狀態已經不是「沒有」，沒開影片 */
+    suspend fun report(shot: ShotRow, outcome: HdOutcome)
+}
+
 /**
  * 截圖工作（規格第七節「截圖工作」）：用 [HdPlayerSlot] 那個藏起來的播放器，
  * 截 Lightbox 正在看的那張的 720p、換掉它的小圖，也替【截圖】截最高畫質的那一格。
  *
- * 排隊只有第 1 級：【截圖】先、照順序、滑走也不丟；正在看的那張只記最新一張。
+ * 第 1 級：【截圖】先、照順序、滑走也不丟；正在看的那張只記最新一張。
+ * 第 1 級沒事時跟 [background] 要第 2、3 級的下一批；第 1 級一進來就放下背景那批，不記狀態（重新挑時會再拿到）。
  * 只在主執行緒呼叫
  */
 class HdCapture(
@@ -40,13 +53,14 @@ class HdCapture(
     private val codec: HdCodec,
     private val shotExists: suspend (Long) -> Boolean,
     private val nowSec: () -> Long,
+    private val background: HdBackgroundSource? = null,
 ) {
     private sealed interface Work {
-        val shot: ShotRow
+        data class View(val shot: ShotRow) : Work
 
-        data class View(override val shot: ShotRow) : Work
+        class Screenshot(val shot: ShotRow, val result: CompletableDeferred<ByteArray?>) : Work
 
-        class Screenshot(override val shot: ShotRow, val result: CompletableDeferred<ByteArray?>) : Work
+        data object Background : Work
     }
 
     private class Running(val work: Work) {
@@ -69,6 +83,9 @@ class HdCapture(
     private var lastJob: Job? = null
     private var paused = false
 
+    /** 背景上次回「沒事」：等 [wake] 才再要，不然會一直問 */
+    private var backgroundIdle = false
+
     /** 抓成功的 watch page，同一支影片不重抓；失敗的不記 */
     private val pages = mutableMapOf<String, WatchPage>()
 
@@ -89,13 +106,29 @@ class HdCapture(
             r.job.cancel()
             running = null
         }
+        if (shot != null) dropBackground()
         pump()
+    }
+
+    /** 背景有新的事（前後張變了、條件變了）：沒在做事就去要 */
+    fun wake() {
+        backgroundIdle = false
+        pump()
+    }
+
+    /** 第 1 級進來：背景那批放下，同一支影片也一樣 */
+    private fun dropBackground() {
+        val r = running ?: return
+        if (r.work !is Work.Background) return
+        r.job.cancel()
+        running = null
     }
 
     /** 【截圖】：最高畫質的那一格 JPEG；影片不能播或被擋回 null */
     suspend fun screenshot(shot: ShotRow): ByteArray? {
         val work = Work.Screenshot(shot, CompletableDeferred())
         screenshots.addLast(work)
+        dropBackground()
         pump()
         return work.result.await()
     }
@@ -111,6 +144,7 @@ class HdCapture(
         when (val w = r.work) {
             is Work.Screenshot -> screenshots.addFirst(w)
             is Work.View -> if (pendingView == null) pendingView = w.shot
+            Work.Background -> Unit
         }
     }
 
@@ -118,6 +152,7 @@ class HdCapture(
         if (paused || running != null) return
         val work: Work = screenshots.removeFirstOrNull()
             ?: pendingView?.let { pendingView = null; Work.View(it) }
+            ?: Work.Background.takeIf { background != null && !backgroundIdle }
             ?: return
         val r = Running(work)
         val prev = lastJob
@@ -128,6 +163,7 @@ class HdCapture(
                 when (work) {
                     is Work.View -> captureView(work.shot, r)
                     is Work.Screenshot -> work.result.complete(captureFrame(work.shot))
+                    Work.Background -> runBackground(r)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -144,28 +180,59 @@ class HdCapture(
         lastJob = r.job
     }
 
-    private suspend fun captureView(shot: ShotRow, r: Running) {
+    /** 跟背景要一批、逐張截；被擋、抓不到、分不出原因的這批就停（那支影片之後重挑） */
+    private suspend fun runBackground(r: Running) {
+        val source = background ?: return
+        val shots = source.next()
+        if (shots == null) {
+            backgroundIdle = true
+            return
+        }
+        for (shot in shots) {
+            val outcome = try {
+                captureView(shot, r, onlyNone = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                HdOutcome.FAILED
+            }
+            source.report(shot, outcome)
+            val step = hdStep(outcome)
+            if (step.cooldown || step.toBack) break
+        }
+    }
+
+    /** [onlyNone]：背景只截「沒有」的（或還沒有列的）；第 1 級連「不像一次」「影片不能播」也再試 */
+    private suspend fun captureView(shot: ShotRow, r: Running, onlyNone: Boolean = false): HdOutcome {
         val row = cache.thumbState(shot.id)
         val prev = HdState.of(row?.hdState)
-        if (!prev.wantsCapture()) return
+        if (if (onlyNone) prev != HdState.NONE else !prev.wantsCapture()) return HdOutcome.NOT_WANTED
         val base = { row ?: newRow(shot) }
         val page = pageOf(shot.videoId)
         val meta = when (hdPageDecision(page.result, page.meta?.playableInEmbed)) {
-            HdPageDecision.UNPLAYABLE -> return record(base(), HdState.UNPLAYABLE, row?.hdSeenAt)
+            HdPageDecision.UNPLAYABLE -> {
+                // 等截圖的照片（沒有逐段縮圖）只能靠截圖工作補小圖：影片不能播就是無法取回（規格第十一節）
+                if (row?.state == "capture") cache.putThumbStates(listOf(row.copy(state = "lost", lostReason = "video_unavailable")))
+                return record(base(), HdState.UNPLAYABLE, row?.hdSeenAt)
+            }
             HdPageDecision.SKIP -> return record(base(), HdState.SKIP, row?.hdSeenAt)
-            HdPageDecision.GIVE_UP -> return
+            HdPageDecision.GIVE_UP -> return when (page.result) {
+                FetchResult.RATE_LIMITED -> HdOutcome.BLOCKED
+                FetchResult.FETCH_FAILED -> HdOutcome.NO_PAGE
+                else -> HdOutcome.FAILED
+            }
             HdPageDecision.CAPTURE -> page.meta!!
         }
         val jpeg = usePlayer { p ->
             if (!p.ready(shot, meta.durationSec, embed = true)) return@usePlayer null
             p.limitTo720()
             p.grab()
-        } ?: return
+        } ?: return HdOutcome.FAILED
         r.grabbed = true
-        val images = codec.process(jpeg, thumbs.ownFileOf(shot)?.takeIf { it.exists() }) ?: return
+        val images = codec.process(jpeg, thumbs.ownFileOf(shot)?.takeIf { it.exists() }) ?: return HdOutcome.FAILED
         val next = hdStateAfterCapture(prev, images.diff)
         if (next != HdState.OK) return record(base(), next, row?.hdSeenAt)
-        if (!shotExists(shot.id)) return
+        if (!shotExists(shot.id)) return HdOutcome.NOT_WANTED
         val bytes = thumbs.writeHd(shot.videoId, shot.id, images.hdWebp)
         thumbs.writeSmall(shot, images.smallWebp)
         // 小圖換成這次截的：原本「無法取回」「等截圖」的改成有圖，不然【刪除這些收藏】會把它刪掉
@@ -175,6 +242,7 @@ class HdCapture(
         cache.setHd(base(), HdState.OK.db, nowSec(), bytes)
         if (prev == HdState.UNPLAYABLE) cache.hdUnplayableToNone(shot.videoId)
         _written.emit(shot.id)
+        return HdOutcome.WRITTEN
     }
 
     private suspend fun captureFrame(shot: ShotRow): ByteArray? {
@@ -199,8 +267,10 @@ class HdCapture(
         }
 
     /** 不是「有」的狀態不留圖；照片在截圖途中被刪就不寫，免得留下一列沒有照片的狀態 */
-    private suspend fun record(base: ThumbStateEntity, state: HdState, seenAt: Long?) {
-        if (shotExists(base.shotId)) cache.setHd(base, state.db, seenAt, 0)
+    private suspend fun record(base: ThumbStateEntity, state: HdState, seenAt: Long?): HdOutcome {
+        if (!shotExists(base.shotId)) return HdOutcome.NOT_WANTED
+        cache.setHd(base, state.db, seenAt, 0)
+        return HdOutcome.RECORDED
     }
 
     /** 還沒有列時照回填的寫法補一列：自己的小圖在就是有圖，不在才是待補 */

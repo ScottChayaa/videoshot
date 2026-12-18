@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.hd
 
+import com.xenyaa.videoshot.core.hd.HdOutcome
 import com.xenyaa.videoshot.core.youtube.FetchResult
 import com.xenyaa.videoshot.core.youtube.VideoMeta
 import com.xenyaa.videoshot.core.youtube.WatchPage
@@ -46,6 +47,15 @@ class HdCaptureTest {
         }
     }
 
+    /** 假的背景來源：照順序給一批批照片，記下每張的結果；[asked] 是 next 被叫幾次 */
+    private class FakeBackground : HdBackgroundSource {
+        val batches = ArrayDeque<List<ShotRow>>()
+        val reports = mutableListOf<Pair<Long, HdOutcome>>()
+        var asked = 0
+        override suspend fun next(): List<ShotRow>? { asked++; return batches.removeFirstOrNull() }
+        override suspend fun report(shot: ShotRow, outcome: HdOutcome) { reports += shot.id to outcome }
+    }
+
     private inner class Env(scope: TestScope) {
         val player = FakeClipPlayer().apply {
             grabJpeg = byteArrayOf(1)
@@ -63,6 +73,7 @@ class HdCaptureTest {
         val codec = FakeCodec()
         val deleted = mutableSetOf<Long>()
         val written = mutableListOf<Long>()
+        val bg = FakeBackground()
         val capture = HdCapture(
             scope = scope,
             slot = slot,
@@ -72,6 +83,7 @@ class HdCaptureTest {
             codec = codec,
             shotExists = { it !in deleted },
             nowSec = { 1_000L },
+            background = bg,
         )
 
         init {
@@ -385,5 +397,114 @@ class HdCaptureTest {
         runCurrent()
         assertEquals("none", e.hdState(1))
         assertFalse("grab" in e.player.calls)
+    }
+
+    @Test
+    fun 沒有第1級時做背景那批_每張回報結果() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1", 10.0)
+        val b = shot(2, "v1", 20.0)
+        e.bg.batches.addLast(listOf(a, b))
+        e.capture.wake()
+        settle()
+        assertEquals(listOf(1L to HdOutcome.WRITTEN, 2L to HdOutcome.WRITTEN), e.bg.reports)
+        assertEquals(1, e.loads().size)
+        assertTrue(e.hdExists(a) && e.hdExists(b))
+    }
+
+    @Test
+    fun 背景只截狀態是沒有的() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        e.cache.setHd(ThumbStateEntity(1, "v1", 3, 2, "ok", 0, 0L, null), "unlike_once", null, 0)
+        e.bg.batches.addLast(listOf(a))
+        e.capture.wake()
+        settle()
+        assertEquals(listOf(1L to HdOutcome.NOT_WANTED), e.bg.reports)
+        assertTrue(e.loads().isEmpty())
+    }
+
+    @Test
+    fun 背景截到一半點開別支影片_放下背景不記狀態() = runTest {
+        val e = Env(this)
+        val gate = CompletableDeferred<Unit>()
+        e.codec.gate = gate
+        val a = shot(1, "v1")
+        val b = shot(2, "v2")
+        e.bg.batches.addLast(listOf(a))
+        e.capture.wake()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertTrue("grab" in e.player.calls)
+        e.capture.view(b)
+        e.codec.gate = null
+        gate.complete(Unit)
+        settle()
+        assertFalse(e.hdExists(a))
+        assertEquals("none", e.hdState(1))
+        assertTrue(e.bg.reports.none { it.first == 1L })
+        assertTrue(e.hdExists(b))
+    }
+
+    @Test
+    fun watch_page結果對到回報() = runTest {
+        val e = Env(this)
+        e.pages["v1"] = failed(FetchResult.RATE_LIMITED)
+        e.pages["v2"] = failed(FetchResult.FETCH_FAILED)
+        e.pages["v3"] = failed(FetchResult.PARSE_FAILED)
+        e.pages["v4"] = failed(FetchResult.VIDEO_UNAVAILABLE)
+        (1L..4L).forEach { e.bg.batches.addLast(listOf(shot(it, "v$it"))) }
+        e.capture.wake()
+        settle()
+        e.player.hangs = true
+        e.bg.batches.addLast(listOf(shot(5, "v5")))
+        e.capture.wake()
+        settle()
+        assertEquals(
+            listOf(
+                1L to HdOutcome.BLOCKED, 2L to HdOutcome.NO_PAGE, 3L to HdOutcome.FAILED,
+                4L to HdOutcome.RECORDED, 5L to HdOutcome.FAILED,
+            ),
+            e.bg.reports,
+        )
+    }
+
+    @Test
+    fun 暫停時不跟背景要() = runTest {
+        val e = Env(this)
+        e.capture.setPaused(true)
+        e.bg.batches.addLast(listOf(shot(1, "v1")))
+        e.capture.wake()
+        settle()
+        assertEquals(0, e.bg.asked)
+    }
+
+    @Test
+    fun 背景沒事回null後_wake才再要() = runTest {
+        val e = Env(this)
+        e.capture.wake()
+        settle()
+        assertEquals(1, e.bg.asked)
+        e.capture.view(null)
+        settle()
+        assertEquals(1, e.bg.asked)
+        e.bg.batches.addLast(listOf(shot(1, "v1")))
+        e.capture.wake()
+        settle()
+        assertEquals(listOf(1L to HdOutcome.WRITTEN), e.bg.reports)
+    }
+
+    @Test
+    fun 等截圖的手動補圖影片不能播_小圖改成無法取回() = runTest {
+        val e = Env(this)
+        e.pages["v1"] = failed(FetchResult.VIDEO_UNAVAILABLE)
+        e.cache.putThumbStates(listOf(ThumbStateEntity(1, "v1", null, null, "capture", 0, 0L, null)))
+        e.bg.batches.addLast(listOf(ShotRow(1, "v1", 30.0, "manual", null, null, "2026-01-01", null, null)))
+        e.capture.wake()
+        settle()
+        val row = e.cache.thumbState(1)!!
+        assertEquals("lost", row.state)
+        assertEquals("video_unavailable", row.lostReason)
+        assertEquals("unplayable", row.hdState)
     }
 }
