@@ -29,9 +29,7 @@ class HdRulesTest {
     fun 舊的不像一次當沒有() = assertEquals(HdState.NONE, HdState.of("unlike_once"))
 
     @Test
-    fun 搜尋順序先往後再往前_最遠兩秒() = assertEquals(
-        listOf(0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0), HD_SEARCH_OFFSETS,
-    )
+    fun 搜尋只往前_最遠兩秒() = assertEquals(listOf(0.0, -0.5, -1.0, -1.5, -2.0), HD_SEARCH_OFFSETS)
 
     @Test
     fun 平均絕對差() = assertEquals(5.0, meanAbsDiff(intArrayOf(0, 10), intArrayOf(10, 10)), 1e-9)

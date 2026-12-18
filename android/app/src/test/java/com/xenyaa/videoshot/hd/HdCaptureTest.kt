@@ -268,13 +268,13 @@ class HdCaptureTest {
         e.codec.diffs += listOf(30.0, 20.0, 9.0)
         e.capture.view(a)
         settle()
-        assertEquals(listOf("hold:30.0", "hold:30.5", "hold:29.5"), e.holds())
+        assertEquals(listOf("hold:30.0", "hold:29.5", "hold:29.0"), e.holds())
         assertEquals(3, e.grabs())
         assertEquals(3, e.savedFrame(a))
         assertEquals("ok", e.hdState(1))
         assertEquals(1, e.logs.size)
         val line = e.logs.single()
-        assertTrue(line, "picked=-0.5" in line && "diff=9.0" in line && "tries=3" in line)
+        assertTrue(line, "picked=-1.0" in line && "diff=9.0" in line && "tries=3" in line)
     }
 
     @Test
@@ -282,10 +282,10 @@ class HdCaptureTest {
         val e = Env(this)
         val a = shot(1, "v1")
         e.ownSmall(a)
-        e.codec.diffs += listOf(30.0, 25.0, 40.0, 18.0, 50.0, 60.0, 70.0, 80.0, 90.0)
+        e.codec.diffs += listOf(30.0, 25.0, 40.0, 18.0, 50.0)
         e.capture.view(a)
         settle()
-        assertEquals(9, e.grabs())
+        assertEquals(5, e.grabs())
         assertEquals(4, e.savedFrame(a))
         assertEquals("ok", e.hdState(1))
         assertArrayEquals(smallBytes, e.thumbs.ownFileOf(a)!!.readBytes())
@@ -300,8 +300,8 @@ class HdCaptureTest {
         e.codec.diff = 30.0
         e.capture.view(a)
         settle()
-        assertEquals(listOf("hold:0.0", "hold:0.5", "hold:1.0", "hold:1.5", "hold:2.0"), e.holds())
-        assertEquals(5, e.grabs())
+        assertEquals(listOf("hold:0.0"), e.holds())
+        assertEquals(1, e.grabs())
         assertEquals("ok", e.hdState(1))
     }
 
@@ -316,7 +316,7 @@ class HdCaptureTest {
         settle()
         assertEquals(2, e.codec.calls)
         assertEquals(2, e.savedFrame(a))
-        assertTrue(e.logs.single(), "picked=-0.5" in e.logs.single())
+        assertTrue(e.logs.single(), "picked=-1.0" in e.logs.single())
         assertEquals("ok", e.hdState(1))
     }
 

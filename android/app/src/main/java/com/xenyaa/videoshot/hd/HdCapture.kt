@@ -269,12 +269,12 @@ class HdCapture(
             if (!p.ready(shot, meta.durationSec, embed = true)) return@usePlayer null
             p.limitTo720()
             for (off in HD_SEARCH_OFFSETS) {
-                // 第一格沿用 ready() 已經跳好的位置；其他格超出影片頭尾的跳過，跳不過去就停在目前最像的
+                // 第一格沿用 ready() 已經跳好的位置；其他格在片頭之前的跳過，跳不過去就停在目前最像的
                 if (off != 0.0) {
                     // 【截圖】或換看別張在等：不讓它們等搜尋做完，存目前最像的
                     if (screenshots.isNotEmpty() || pendingView != null) break
                     val t = shot.atSec + off
-                    if (t < 0 || t > meta.durationSec) continue
+                    if (t < 0) continue
                     p.seekAndHold(t, meta.durationSec) ?: break
                 }
                 val jpeg = p.grab() ?: continue

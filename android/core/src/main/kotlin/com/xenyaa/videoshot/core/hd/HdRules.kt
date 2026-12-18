@@ -70,10 +70,10 @@ fun hdPageDecision(result: FetchResult, playableInEmbed: Boolean?): HdPageDecisi
 const val HD_SIMILAR_MAX_DIFF: Double = 12.0
 
 /**
- * 截圖時依序試的偏移秒數（規格第七節「720p 大圖」）：先截 `at_sec`，不像就先往後再往前，最遠 2 秒；
- * 途中有一格像就停，都不像存差最小的（scott 2026-12-18）
+ * 截圖時依序試的偏移秒數（規格第七節「720p 大圖」）：先截 `at_sec`，不像就往前找，最遠 2 秒；
+ * 途中有一格像就停，都不像存差最小的。實測最像的都在 `at_sec` 之前；試滿 9 格約 7 秒太久，只往前最多 5 格約 3.5 秒（scott 2026-12-18）
  */
-val HD_SEARCH_OFFSETS: List<Double> = listOf(0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0)
+val HD_SEARCH_OFFSETS: List<Double> = listOf(0.0, -0.5, -1.0, -1.5, -2.0)
 
 /** 兩張一樣大的灰階圖（0～255）逐點的平均絕對差 */
 fun meanAbsDiff(a: IntArray, b: IntArray): Double {
