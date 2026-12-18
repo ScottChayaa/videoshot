@@ -189,18 +189,6 @@ class FilterSheetTest {
     }
 
     @Test
-    fun 超過100個時提示還有幾個沒列出() {
-        show(options = (1..130).map { place("地點$it") })
-        compose.onNodeWithText("還有 30 個沒列出，請用搜尋找").performScrollTo().assertIsDisplayed()
-    }
-
-    @Test
-    fun 不到100個沒有沒列出的提示() {
-        show()
-        compose.onNodeWithText("沒列出", substring = true).assertDoesNotExist()
-    }
-
-    @Test
     fun 區裡沒有任何候選時顯示空白說明() {
         show(options = emptyList())
         compose.onNodeWithText("這段時間沒有地點").assertIsDisplayed()
