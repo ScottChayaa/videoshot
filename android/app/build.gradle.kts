@@ -78,6 +78,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     ksp(libs.room.compiler)
     implementation(libs.okhttp)
+    implementation(libs.telephoto.zoomable)
     implementation(libs.play.services.auth)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
