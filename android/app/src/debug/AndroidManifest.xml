@@ -25,5 +25,15 @@
                 <action android:name="com.xenyaa.videoshot.debug.SEED" />
             </intent-filter>
         </receiver>
+        <!-- 開發測試版專用：假裝被 YouTube 擋住（階段 28），同樣要求 DUMP 權限
+             adb shell am broadcast -a com.xenyaa.videoshot.debug.FAKE_BLOCK -\-ez on true -n com.xenyaa.videoshot/.debug.FakeBlockReceiver -->
+        <receiver
+            android:name=".debug.FakeBlockReceiver"
+            android:permission="android.permission.DUMP"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.xenyaa.videoshot.debug.FAKE_BLOCK" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

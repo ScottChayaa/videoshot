@@ -68,6 +68,7 @@ import com.xenyaa.videoshot.data.repo.LibraryRepo
 import com.xenyaa.videoshot.data.repo.RoomCacheRepo
 import com.xenyaa.videoshot.data.repo.RoomLibraryRepo
 import com.xenyaa.videoshot.data.settings.AppSettings
+import com.xenyaa.videoshot.core.youtube.FetchResult
 import com.xenyaa.videoshot.core.youtube.VideoMeta
 import com.xenyaa.videoshot.core.home.monthOf
 import com.xenyaa.videoshot.core.storyboard.Storyboard
@@ -160,7 +161,7 @@ class AppContainer(context: Context) : AppRootDeps {
         HdCapture(
             scope = hdScope,
             slot = hdPlayerSlot,
-            watchPage = { youtube.watchPage(it) },
+            watchPage = { if (fakeYoutubeBlocked) WatchPage(FetchResult.RATE_LIMITED, null, null) else youtube.watchPage(it) },
             thumbs = hdThumbs,
             cache = cacheRepo,
             codec = BitmapHdCodec(),
@@ -210,6 +211,10 @@ class AppContainer(context: Context) : AppRootDeps {
     }
 
     override val youtubeCooldown: YoutubeCooldown get() = settings
+
+    /** 假裝被 YouTube 擋住：只有開發測試版的 `FakeBlockReceiver` 會設，截圖工作抓 watch page 時回「被限制」 */
+    @Volatile
+    var fakeYoutubeBlocked = false
 
     override val lightboxHd: LightboxHd by lazy {
         object : LightboxHd {
