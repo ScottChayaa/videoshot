@@ -486,8 +486,6 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
     // 【加入分類】同樣掛在外層。勾選要即時反映，所以把「這張圖在哪些資料夾」放進自己的狀態，
     // 寫完就更新——AddToFolderSheet 本身不碰 repo（見它的 KDoc）
     var addingTo by remember { mutableStateOf<ShotRow?>(null) }
-    // Lightbox 被擋提示條按【說明】：停到幾點；null＝沒開
-    var hdHelpUntil by remember { mutableStateOf<Long?>(null) }
     var checkedFolders by remember { mutableStateOf(emptySet<Long>()) }
     var folderTree by remember { mutableStateOf(emptyList<FolderNode>()) }
 
@@ -576,6 +574,11 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
         // 被修過一次（統一走 navigationBarsPadding／statusBarsPadding），這裡疊的 host
         // 用同一個 navigationBarsPadding 讓開，不能再讓同一個問題在新地方重演。
         is Dest.Lightbox -> Box(Modifier.fillMaxSize()) {
+            // 被擋的提示條與說明只屬於 Lightbox：用這一段自己的 scope，關掉 Lightbox 時提示條跟著收掉，
+            // 不會跟到照片頁、按【說明】沒反應、下次開 Lightbox 才冒出抽屜（階段 28 審查）
+            val lightboxScope = rememberCoroutineScope()
+            // 提示條按【說明】：停到幾點；null＝沒開
+            var hdHelpUntil by remember { mutableStateOf<Long?>(null) }
             // 來源依目前在哪一格切換：分類分頁開著資料夾頁時，左右滑動範圍
             // 是那個資料夾本層，不是首頁的 homeState（規格第六節：「資料夾＝該資料夾本層」）。
             val inFolder = nav.tab == Tab.FOLDERS && folderVm != null
@@ -606,7 +609,7 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                 hd = container.lightboxHd,
                 // ⏳ 文案與停多久是草稿（規格第六節「大圖」第 4 點），給 scott 看實際畫面定稿
                 onHdBlocked = {
-                    scope.launch {
+                    lightboxScope.launch {
                         val result = snackbarHostState.showSnackbar(
                             "YouTube 暫時限制連線，清楚的大圖稍後再補",
                             actionLabel = "說明",

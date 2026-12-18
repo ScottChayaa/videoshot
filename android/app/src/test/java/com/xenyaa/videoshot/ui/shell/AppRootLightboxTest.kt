@@ -255,6 +255,22 @@ class AppRootLightboxTest {
         }
     }
 
+    // ---- 被擋的提示條是 Lightbox 的：關掉 Lightbox 就收掉，不跟到照片頁（階段 28 審查） ----
+
+    @Test
+    fun 關掉Lightbox時被擋提示條跟著收掉() {
+        val hd = FakeLightboxHd()
+        show(hd = hd)
+        compose.onNodeWithContentDescription("片段縮圖 00:10").performClick()
+        compose.waitForIdle()
+        hd.blocked.tryEmit(1)
+        compose.waitForIdle()
+        compose.onNodeWithText("YouTube 暫時限制連線，清楚的大圖稍後再補").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("YouTube 暫時限制連線，清楚的大圖稍後再補").assertDoesNotExist()
+    }
+
     // ---- 2：關閉 Lightbox 回到首頁分頁，縮圖牆還在 ----
 
     @Test
