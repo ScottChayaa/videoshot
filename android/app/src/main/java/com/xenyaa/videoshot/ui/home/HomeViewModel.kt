@@ -130,7 +130,7 @@ class HomeViewModel(
         }
     }
 
-    /** 勾選或取消勾選；只改草稿，按【套用】才會重新載入。 */
+    /** 勾選或取消勾選；只改草稿，從選單返回（[commitDraft]）才會重新載入 */
     fun toggleDraft(option: FilterOption) {
         _state.update { state ->
             val draft = state.draft ?: return@update state
@@ -151,21 +151,34 @@ class HomeViewModel(
         }
     }
 
-    /** 清空草稿的勾選；已套用的篩選不動，要按【套用】才生效。 */
+    /** 抽屜第一層的【清除】：清空勾選並立刻生效 */
     fun clearDraft() {
         _state.update { state ->
             val draft = state.draft ?: return@update state
             state.copy(draft = draft.copy(places = emptySet(), tags = emptySet()))
         }
+        commitDraft()
     }
 
-    fun applyFilter() {
-        val draft = _state.value.draft ?: return
-        apply(HomeFilter(draft.places, draft.tags))
+    /**
+     * 從選單返回：草稿跟已套用的不同才套用，抽屜不關（回到第一層）。兩區的搜尋字清空，
+     * 下次點進選單看到的是完整清單
+     */
+    fun commitDraft() {
+        val state = _state.value
+        val draft = state.draft ?: return
+        val kept = draft.copy(query = mapOf(true to "", false to ""))
+        val filter = HomeFilter(draft.places, draft.tags)
+        if (filter == state.filter) {
+            _state.update { it.copy(draft = kept) }
+        } else {
+            apply(filter, keepDraft = kept)
+        }
     }
 
-    /** 關抽屜不套用：草稿丟掉。 */
+    /** 關抽屜：剛勾的照樣生效（在選單裡直接滑掉抽屜也算返回），再關掉 */
     fun dismissFilter() {
+        commitDraft()
         optionsJob?.cancel()
         _state.update { it.copy(draft = null) }
     }
@@ -180,15 +193,17 @@ class HomeViewModel(
     /** 篩選後沒有結果的空狀態用。 */
     fun clearFilter() = apply(HomeFilter())
 
-    private fun apply(filter: HomeFilter) {
+    /** @param keepDraft 抽屜還開著時（[commitDraft]）留下的草稿；null＝套用完抽屜關掉 */
+    private fun apply(filter: HomeFilter, keepDraft: FilterDraft? = null) {
         // 換條件要先作廢進行中的讀取，否則它晚點回來會把舊條件的資料接到新清單後面
         loadJob?.cancel()
-        optionsJob?.cancel() // 套用會關掉抽屜，還沒回來的候選不用再寫
-        _state.update { HomeStore.withFilter(it, filter).copy(draft = null) }
+        // 抽屜關掉時還沒回來的候選不用再寫；抽屜還開著就讓它讀完
+        if (keepDraft == null) optionsJob?.cancel()
+        _state.update { HomeStore.withFilter(it, filter).copy(draft = keepDraft) }
         refreshMonths()
         loadMore()
 
-        // 規格第六節「首頁」：套用（含月份小膠囊）才算使用；空篩選（清除）不算
+        // 規格第六節「首頁」：篩選生效（含月份小膠囊）才算使用；空篩選（清除）不算
         if (!filter.isEmpty) {
             viewModelScope.launch { runCatching { markFacetsUsed(filter.places, filter.tags) } }
         }

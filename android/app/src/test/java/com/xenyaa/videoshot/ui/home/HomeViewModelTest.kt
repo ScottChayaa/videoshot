@@ -287,7 +287,7 @@ class HomeViewModelTest {
         assertEquals(listOf("2026-02"), repo.filterOptionsCalls)
 
         vm.toggleDraft(place("礁溪"))
-        vm.applyFilter()
+        vm.dismissFilter()
         advanceUntilIdle()
         vm.openFilter()
         assertEquals(setOf("礁溪"), vm.state.value.draft!!.places)
@@ -382,31 +382,19 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun dismissFilter丟掉草稿_filter不變() = runTest(dispatcher) {
-        val (vm, _) = newVm()
-        vm.applySingle(place("礁溪"))
-        advanceUntilIdle()
-        vm.openFilter()
-        advanceUntilIdle()
-        vm.clearDraft()
-        vm.dismissFilter()
-        assertNull(vm.state.value.draft)
-        assertEquals(HomeFilter(setOf("礁溪"), emptySet()), vm.state.value.filter)
-    }
-
-    @Test
-    fun applyFilter改走searchByFacets_月份改讀monthsMatching() = runTest(dispatcher) {
+    fun commitDraft改走searchByFacets_月份改讀monthsMatching_抽屜不關() = runTest(dispatcher) {
         val (vm, repo) = newVm { monthsMatchingValue = listOf("2026-03") }
         vm.openFilter()
         advanceUntilIdle()
         vm.toggleDraft(place("礁溪"))
         vm.toggleDraft(tag("溫泉"))
-        vm.applyFilter()
+        vm.setDraftQuery(true, "礁")
+        vm.commitDraft()
         advanceUntilIdle()
 
         val s = vm.state.value
         assertEquals(HomeFilter(setOf("礁溪"), setOf("溫泉")), s.filter)
-        assertNull(s.draft)
+        assertEquals(FilterDraft(setOf("礁溪"), setOf("溫泉")), s.draft) // 抽屜還開著、搜尋字清空
         assertEquals(listOf(9L), s.items.map { it.id })
         assertEquals(listOf("2026-03"), s.months)
         assertEquals(listOf(setOf("礁溪") to setOf("溫泉")), repo.monthsMatchingCalls)
@@ -414,7 +402,33 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun clearDraft清空草稿但filter不變_套用後回到homeFeed() = runTest(dispatcher) {
+    fun commitDraft沒變時不重新載入() = runTest(dispatcher) {
+        val (vm, repo) = newVm()
+        val feedCalls = repo.homeFeedCallsByMonth.size
+        vm.openFilter()
+        advanceUntilIdle()
+        vm.setDraftQuery(false, "溫")
+        vm.commitDraft()
+        advanceUntilIdle()
+        assertEquals(feedCalls, repo.homeFeedCallsByMonth.size)
+        assertTrue(repo.searchByFacetsCalls.isEmpty())
+        assertEquals("", vm.state.value.draft!!.query[false])
+    }
+
+    @Test
+    fun dismissFilter會套用剛勾的再關抽屜() = runTest(dispatcher) {
+        val (vm, _) = newVm()
+        vm.openFilter()
+        advanceUntilIdle()
+        vm.toggleDraft(tag("溫泉"))
+        vm.dismissFilter()
+        advanceUntilIdle()
+        assertNull(vm.state.value.draft)
+        assertEquals(HomeFilter(emptySet(), setOf("溫泉")), vm.state.value.filter)
+    }
+
+    @Test
+    fun clearDraft立刻生效_回到homeFeed_抽屜不關() = runTest(dispatcher) {
         val (vm, repo) = newVm()
         vm.applySingle(place("礁溪"))
         advanceUntilIdle()
@@ -423,15 +437,41 @@ class HomeViewModelTest {
         vm.openFilter()
         advanceUntilIdle()
         vm.clearDraft()
-        assertEquals(FilterDraft(emptySet(), emptySet()), vm.state.value.draft)
-        assertEquals(HomeFilter(setOf("礁溪"), emptySet()), vm.state.value.filter)
-
-        vm.applyFilter()
         advanceUntilIdle()
         assertTrue(vm.state.value.filter.isEmpty)
+        assertEquals(FilterDraft(emptySet(), emptySet()), vm.state.value.draft)
         assertEquals(feedCalls + 1, repo.homeFeedCallsByMonth.size)
         assertEquals(listOf(1L), vm.state.value.items.map { it.id })
         assertEquals(listOf("2026-03", "2026-01"), vm.state.value.months)
+    }
+
+    @Test
+    fun 全部取消勾選後返回等於清除() = runTest(dispatcher) {
+        val (vm, _) = newVm()
+        vm.applySingle(place("礁溪"))
+        advanceUntilIdle()
+        vm.openFilter()
+        advanceUntilIdle()
+        vm.toggleDraft(place("礁溪"))
+        vm.commitDraft()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.filter.isEmpty)
+    }
+
+    @Test
+    fun 選單開著時候選還在讀_commitDraft不取消讀取() = runTest(dispatcher) {
+        val (vm, repo) = newVm()
+        val gate = CompletableDeferred<Unit>()
+        repo.filterOptionsGate = gate
+        vm.openFilter()
+        advanceUntilIdle()
+        vm.toggleDraft(place("礁溪"))
+        vm.commitDraft()
+        advanceUntilIdle()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(FilterOptionsStatus.READY, vm.state.value.filterOptionsStatus)
+        assertEquals(2, vm.state.value.filterOptions.size)
     }
 
     @Test
@@ -695,7 +735,7 @@ class HomeViewModelTest {
         vm.openFilter(); advanceUntilIdle()
         vm.toggleDraft(place("礁溪"))
         vm.toggleDraft(tag("溫泉"))
-        vm.applyFilter(); advanceUntilIdle()
+        vm.commitDraft(); advanceUntilIdle()
         assertEquals(listOf(setOf("礁溪") to setOf("溫泉")), used)
     }
 
@@ -709,18 +749,19 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun 只勾選_清除_關抽屜_清除篩選都不算使用() = runTest(dispatcher) {
+    fun 只勾選_清除_沒變就關抽屜_清除篩選都不算使用() = runTest(dispatcher) {
         val used = mutableListOf<Pair<Set<String>, Set<String>>>()
         val repo = FakeLibraryRepo().apply { filterOptionsValue = listOf(place("礁溪")) }
         val vm = HomeViewModel(repo, pageSize = 10, markFacetsUsed = { p, t -> used += p to t })
         advanceUntilIdle()
         vm.openFilter(); advanceUntilIdle()
         vm.toggleDraft(place("礁溪"))
+        vm.toggleDraft(place("礁溪")) // 勾了又取消＝沒變
         vm.dismissFilter()
         vm.openFilter(); advanceUntilIdle()
         vm.toggleDraft(place("礁溪"))
-        vm.clearDraft()
-        vm.applyFilter() // 草稿已清空＝套用空篩選
+        vm.clearDraft() // 清空＝套用空篩選
+        vm.dismissFilter()
         vm.clearFilter()
         advanceUntilIdle()
         assertEquals(emptyList<Pair<Set<String>, Set<String>>>(), used)
@@ -733,7 +774,7 @@ class HomeViewModelTest {
         advanceUntilIdle()
         vm.openFilter(); advanceUntilIdle()
         vm.toggleDraft(place("礁溪"))
-        vm.applyFilter(); advanceUntilIdle()
+        vm.commitDraft(); advanceUntilIdle()
         assertEquals(setOf("礁溪"), vm.state.value.filter.places)
         assertEquals(null, vm.state.value.error)
     }
