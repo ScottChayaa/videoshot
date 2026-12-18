@@ -1,32 +1,28 @@
 package com.xenyaa.videoshot.wizard
 
+import com.xenyaa.videoshot.ui.common.VsPickerSearchBox
+import com.xenyaa.videoshot.ui.common.VsOptionRow
+import com.xenyaa.videoshot.ui.common.VsCreateOptionRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.input.ImeAction
 import com.xenyaa.videoshot.core.details.Common
 import com.xenyaa.videoshot.core.details.DetailsPatch
 import com.xenyaa.videoshot.core.details.eventDateFromUtcMillis
@@ -36,8 +32,6 @@ import com.xenyaa.videoshot.ui.common.ButtonVariant
 import com.xenyaa.videoshot.ui.common.ChipKind
 import com.xenyaa.videoshot.ui.common.VsBottomSheet
 import com.xenyaa.videoshot.ui.common.VsButton
-import com.xenyaa.videoshot.ui.common.VsChipPager
-import com.xenyaa.videoshot.ui.common.VsRemovableTag
 import com.xenyaa.videoshot.ui.common.VsSheetHeader
 import com.xenyaa.videoshot.ui.common.VsTextField
 import com.xenyaa.videoshot.ui.theme.AppTheme
@@ -46,13 +40,12 @@ import com.xenyaa.videoshot.ui.theme.AppTheme
 private const val MIXED = "〈多個值〉"
 
 /**
- * 取圖第三步的地點選擇器（規格第五節第三步的欄位表）。版面同照片編輯抽屜的地點區：
- * 輸入框＋用過的地點（[VsChipPager]，打字即時篩選），點小膠囊填進輸入框。
+ * 取圖第三步與照片編輯抽屜的地點選擇器（規格第五節第三步的欄位表）：搜尋框（已選的地點放在框裡）＋一列一個地點（單選）。
+ * 打的字不在清單裡時，最上面多一列「新增「某某」」；鍵盤的完成鍵也一樣（打的字跟既有地點只差大小寫時選既有的）。
  *
- * **動過才送**：輸入框的值跟起始值一樣就當沒動過，按【確定】只關抽屜 —— 全選後打開看一眼就按確定，不能把各張不同的地點洗成一樣。
- * 輸入框空著時【確定】不能按：多個值時起始是空的，空著按確定沒有意義；要清掉地點按【清除】。
+ * **動過才送**：選的跟起始值一樣就當沒動過，按【確定】只關抽屜 —— 全選後打開看一眼就按確定，不能把各張不同的地點洗成一樣。
+ * 沒選地點時【確定】不能按：多個值時起始是沒選；要清掉地點按【清除】。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlacePickerSheet(
     field: Common<String?>,
@@ -61,40 +54,52 @@ internal fun PlacePickerSheet(
     onConfirm: (DetailsPatch) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val initial = (field as? Common.One<String?>)?.value.orEmpty()
-    var input by remember { mutableStateOf(initial) }
-    val query = input.trim()
+    val initial = (field as? Common.One<String?>)?.value?.takeIf { it.isNotBlank() }
+    var selected by remember { mutableStateOf(initial) }
+    var query by remember { mutableStateOf("") }
+    fun pick(raw: String) {
+        val name = raw.trim()
+        if (name.isNotEmpty()) selected = existing(name, suggestions) ?: name
+        query = ""
+    }
     PickerSheet(
         title = "地點",
         count = count,
         canClear = field.hasAnyValue(),
-        canConfirm = query.isNotEmpty(),
+        canConfirm = selected != null,
         onClear = { onConfirm(DetailsPatch(place = "")) },
-        onConfirm = { if (query == initial) onDismiss() else onConfirm(DetailsPatch(place = query)) },
+        onConfirm = { selected.let { if (it == initial || it == null) onDismiss() else onConfirm(DetailsPatch(place = it)) } },
         onDismiss = onDismiss,
+        list = true,
     ) {
-        VsTextField(
-            value = input,
-            onValueChange = { input = it },
-            placeholder = if (field is Common.Mixed) MIXED else "輸入或從下面挑",
-            mixedPlaceholder = field is Common.Mixed,
-            semanticLabel = "地點名稱",
-        )
-        // 輸入框裡已經是一個既有地點就列出其他全部，方便換一個；打的是部分的字才過濾（同照片編輯抽屜）
-        val places = remember(suggestions, query) {
-            val filtering = query.isNotEmpty() && query !in suggestions
-            suggestions.filter { it != query && (!filtering || it.contains(query, ignoreCase = true)) }
+        val mixed = field is Common.Mixed && selected == null
+        val rows = remember(suggestions, selected, query) {
+            listOfNotNull(selected?.takeIf { it !in suggestions }) + suggestions.matching(query)
         }
-        VsChipPager(names = places, kind = ChipKind.PLACE, onClick = { i -> input = places[i] }, resetKey = query)
+        OptionList(
+            selected = listOfNotNull(selected),
+            kind = ChipKind.PLACE,
+            query = query,
+            onQuery = { query = it },
+            onRemove = { selected = null },
+            placeholder = if (mixed) MIXED else "搜尋或新增地點",
+            mixedPlaceholder = mixed,
+            create = query.trim().takeIf { it.isNotEmpty() && existing(it, rows) == null },
+            onCreate = ::pick,
+            rows = rows,
+            isSelected = { it == selected },
+            onRowClick = ::pick,
+            single = true,
+        )
     }
 }
 
 /**
- * 標籤選擇器。由上到下：已選的標籤（可點 ✕ 移除）→ 輸入框＋【加入】（鍵盤 Enter 同【加入】）→ 用過的標籤。
+ * 標籤選擇器：搜尋框（已選的標籤放在框裡，點 ✕ 拿掉）＋一列一個標籤（多選，點了加入或拿掉）。
+ * 打的字不在清單裡時，最上面多一列「新增「某某」」；鍵盤的完成鍵也一樣。新加的標籤排在清單最前面、已勾選。
  * 【確定】＝**整組取代**勾選那幾張的標籤。新打的標籤當成「其他」（不另外問種類）。
- * 抽屜裡沒有任何標籤時【確定】不能按（多個值時起始是空的、顯示〈多個值〉）；要清掉標籤按【清除】。
+ * 沒有任何標籤時【確定】不能按（多個值時起始是空的、顯示〈多個值〉）；要清掉標籤按【清除】。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TagPickerSheet(
     field: Common<List<String>>,
@@ -105,10 +110,11 @@ internal fun TagPickerSheet(
 ) {
     val initial = (field as? Common.One<List<String>>)?.value.orEmpty()
     var tags by remember { mutableStateOf(initial) }
-    var typing by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
     fun add(raw: String) {
-        normalizeTags(listOf(raw)).firstOrNull()?.let { tags = normalizeTags(tags + it) }
-        typing = ""
+        val name = raw.trim()
+        if (name.isNotEmpty()) tags = normalizeTags(tags + (existing(name, suggestions + tags) ?: name))
+        query = ""
     }
     PickerSheet(
         title = "標籤",
@@ -121,36 +127,71 @@ internal fun TagPickerSheet(
             if (normalizeTags(tags) == normalizeTags(initial)) onDismiss() else onConfirm(DetailsPatch(tags = normalizeTags(tags)))
         },
         onDismiss = onDismiss,
+        list = true,
     ) {
-        if (tags.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2)) {
-                tags.forEach { tag -> VsRemovableTag(tag, onRemove = { tags = tags - tag }) }
-            }
-        } else if (field is Common.Mixed) {
-            Text(MIXED, style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = AppTheme.colors.textDim)
+        val mixed = field is Common.Mixed && tags.isEmpty()
+        val rows = remember(suggestions, tags, query) {
+            tags.filter { it !in suggestions }.matching(query) + suggestions.matching(query)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2), verticalAlignment = Alignment.Bottom) {
-            VsTextField(
-                value = typing,
-                onValueChange = { typing = it },
-                modifier = Modifier.weight(1f),
-                placeholder = "新增標籤",
-                semanticLabel = "新增標籤",
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { add(typing) }),
-            )
-            VsButton("加入", onClick = { add(typing) }, variant = ButtonVariant.Secondary)
-        }
-        val q = typing.trim()
-        val options = remember(suggestions, tags, q) {
-            suggestions.filter { it !in tags && (q.isEmpty() || it.contains(q, ignoreCase = true)) }
-        }
-        VsChipPager(
-            names = options,
+        OptionList(
+            selected = tags,
             kind = ChipKind.TAG,
-            onClick = { i -> add(options[i]) },
-            resetKey = q,
+            query = query,
+            onQuery = { query = it },
+            onRemove = { tag -> tags = tags - tag },
+            placeholder = if (mixed) MIXED else "搜尋或新增標籤",
+            mixedPlaceholder = mixed,
+            create = query.trim().takeIf { it.isNotEmpty() && existing(it, suggestions + tags) == null },
+            onCreate = ::add,
+            rows = rows,
+            isSelected = { it in tags },
+            onRowClick = { tag -> if (tag in tags) tags = tags - tag else add(tag) },
         )
+    }
+}
+
+/** 名單裡跟 [name] 只差大小寫的那一個（沒有就 null）：打「coser」選到既有的「Coser」，不另外建一個 */
+private fun existing(name: String, names: List<String>): String? = names.firstOrNull { it.equals(name, ignoreCase = true) }
+
+/** 依搜尋字過濾（前後空白去掉、不分大小寫；只有空白＝不過濾） */
+private fun List<String>.matching(query: String): List<String> {
+    val q = query.trim()
+    return if (q.isEmpty()) this else filter { it.contains(q, ignoreCase = true) }
+}
+
+/** 地點與標籤選擇器共用的選單：搜尋框 → 新增列（有的話）→ 一列一個選項 */
+@Composable
+private fun ColumnScope.OptionList(
+    selected: List<String>,
+    kind: ChipKind,
+    query: String,
+    onQuery: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    placeholder: String,
+    mixedPlaceholder: Boolean,
+    create: String?,
+    onCreate: (String) -> Unit,
+    rows: List<String>,
+    isSelected: (String) -> Boolean,
+    onRowClick: (String) -> Unit,
+    single: Boolean = false,
+) {
+    VsPickerSearchBox(
+        selected = selected,
+        kind = kind,
+        query = query,
+        onQuery = onQuery,
+        onRemove = onRemove,
+        placeholder = placeholder,
+        modifier = Modifier.padding(horizontal = AppTheme.spacing.s4),
+        mixedPlaceholder = mixedPlaceholder,
+        onDone = { onCreate(query) },
+    )
+    LazyColumn(Modifier.weight(1f, fill = false)) {
+        if (create != null) item(key = "create") { VsCreateOptionRow(create, { onCreate(create) }) }
+        items(rows, key = { it }) { name ->
+            VsOptionRow(name, kind, isSelected(name), { onRowClick(name) }, single = single, query = query)
+        }
     }
 }
 
@@ -228,6 +269,7 @@ private fun PickerSheet(
     onClear: (() -> Unit)?,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    list: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     VsBottomSheet(onDismissRequest = onDismiss) {
@@ -236,16 +278,18 @@ private fun PickerSheet(
             Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .padding(horizontal = AppTheme.spacing.s4)
                 .padding(top = AppTheme.spacing.s3, bottom = AppTheme.spacing.s5),
             verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.s3),
         ) {
+            // 選單（list）自己用 LazyColumn 捲、每一列自己有左右內距；其他（描述、日期）整塊捲、加左右內距
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.s3),
+                Modifier
+                    .weight(1f, fill = false)
+                    .then(if (list) Modifier else Modifier.padding(horizontal = AppTheme.spacing.s4).verticalScroll(rememberScrollState())),
+                verticalArrangement = Arrangement.spacedBy(if (list) AppTheme.spacing.s2 else AppTheme.spacing.s3),
                 content = content,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2)) {
+            Row(Modifier.padding(horizontal = AppTheme.spacing.s4), horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2)) {
                 if (onClear != null) {
                     VsButton("清除", onClick = onClear, modifier = Modifier.weight(1f), variant = ButtonVariant.Secondary, enabled = canClear)
                 }

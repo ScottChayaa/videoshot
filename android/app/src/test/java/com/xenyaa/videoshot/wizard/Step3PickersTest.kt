@@ -1,5 +1,12 @@
 package com.xenyaa.videoshot.wizard
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -43,12 +50,25 @@ class Step3PickersTest {
         VideoshotTheme { DescriptionPickerSheet(field, 2, { confirmed += it }, { dismissed++ }) }
     }
 
+    private fun row(name: String, role: Role) = compose.onNode(
+        hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, role),
+    )
+
+    private fun input() = compose.onNode(hasSetTextAction())
+
     // ---- 地點 ----
 
-    @Test fun 地點_帶出共同值_改了按確定送出新值() {
-        place(Common.One("冬山河"))
-        compose.onNodeWithText("冬山河").assertIsDisplayed()
-        compose.onNodeWithContentDescription("地點名稱").performTextReplacement("羅東")
+    @Test fun 地點_共同值是已選的那一列_也在搜尋框裡() {
+        place(Common.One("冬山河"), suggestions = listOf("冬山河", "羅東"))
+        row("冬山河", Role.RadioButton).assertIsSelected()
+        row("羅東", Role.RadioButton).assertIsNotSelected()
+        compose.onNodeWithContentDescription("移除地點 冬山河").assertExists()
+    }
+
+    @Test fun 地點_點另一列就換掉_確定送新值() {
+        place(Common.One("冬山河"), suggestions = listOf("冬山河", "羅東"))
+        row("羅東", Role.RadioButton).performClick()
+        row("冬山河", Role.RadioButton).assertIsNotSelected()
         compose.onNodeWithText("確定").performClick()
         assertEquals(listOf(DetailsPatch(place = "羅東")), confirmed)
     }
@@ -60,24 +80,51 @@ class Step3PickersTest {
         assertEquals(1, dismissed)
     }
 
-    @Test fun 地點_多個值時輸入框空著_確定不能按() {
+    @Test fun 地點_多個值時沒選_確定不能按() {
         place(Common.Mixed)
         compose.onNodeWithText("〈多個值〉").assertIsDisplayed()
         compose.onNodeWithText("確定").assertIsNotEnabled()
     }
 
-    @Test fun 地點_點用過的地點填進輸入框() {
-        place(Common.One(null), suggestions = listOf("冬山河", "羅東"))
-        compose.onNodeWithText("羅東").performClick()
+    @Test fun 地點_打新名字出現新增列_點了選它_前後空白去掉() {
+        place(Common.One(null), suggestions = listOf("冬山河"))
+        input().performTextInput("  宜蘭 ")
+        compose.onNodeWithText("新增「宜蘭」").performClick()
+        row("宜蘭", Role.RadioButton).assertIsSelected()
         compose.onNodeWithText("確定").assertIsEnabled().performClick()
-        assertEquals(listOf(DetailsPatch(place = "羅東")), confirmed)
+        assertEquals(listOf(DetailsPatch(place = "宜蘭")), confirmed)
     }
 
-    @Test fun 地點_前後空白會去掉() {
+    @Test fun 地點_鍵盤完成鍵等於新增() {
         place(Common.One(null))
-        compose.onNodeWithContentDescription("地點名稱").performTextInput("  羅東 ")
+        input().performTextInput("宜蘭")
+        input().performImeAction()
         compose.onNodeWithText("確定").performClick()
-        assertEquals(listOf(DetailsPatch(place = "羅東")), confirmed)
+        assertEquals(listOf(DetailsPatch(place = "宜蘭")), confirmed)
+    }
+
+    @Test fun 地點_打的字跟既有的只差大小寫或空白_不出現新增列() {
+        place(Common.One(null), suggestions = listOf("Coser"))
+        input().performTextInput("coser ")
+        compose.onNodeWithText("新增", substring = true).assertDoesNotExist()
+        row("Coser", Role.RadioButton).assertIsDisplayed()
+        input().performImeAction() // 完成鍵選既有的那個，不建一個大小寫不同的
+        compose.onNodeWithText("確定").performClick()
+        assertEquals(listOf(DetailsPatch(place = "Coser")), confirmed)
+    }
+
+    @Test fun 地點_只打空白不過濾也不出現新增列() {
+        place(Common.One(null), suggestions = listOf("冬山河", "羅東"))
+        input().performTextInput("   ")
+        row("冬山河", Role.RadioButton).assertIsDisplayed()
+        row("羅東", Role.RadioButton).assertIsDisplayed()
+        compose.onNodeWithText("新增", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun 地點_移除搜尋框裡的膠囊後確定不能按() {
+        place(Common.One("冬山河"))
+        compose.onNodeWithContentDescription("移除地點 冬山河").performClick()
+        compose.onNodeWithText("確定").assertIsNotEnabled()
     }
 
     @Test fun 地點_清除送空字串() {
@@ -93,26 +140,44 @@ class Step3PickersTest {
 
     // ---- 標籤 ----
 
-    @Test fun 標籤_加入後確定是整組取代() {
-        tags(Common.One(listOf("露營")))
-        compose.onNodeWithContentDescription("新增標籤").performTextInput("玩水")
-        compose.onNodeWithText("加入").performClick()
+    @Test fun 標籤_點列加入或拿掉_確定是整組取代() {
+        tags(Common.One(listOf("露營")), suggestions = listOf("露營", "溫泉", "夜市"))
+        row("溫泉", Role.Checkbox).performClick()
+        row("露營", Role.Checkbox).performClick()
+        row("夜市", Role.Checkbox).performClick()
         compose.onNodeWithText("確定").performClick()
-        assertEquals(listOf(DetailsPatch(tags = listOf("玩水", "露營"))), confirmed)
+        assertEquals(listOf(DetailsPatch(tags = listOf("夜市", "溫泉"))), confirmed)
     }
 
-    @Test fun 標籤_鍵盤完成鍵也是加入() {
+    @Test fun 標籤_新增列與鍵盤完成鍵都會加入() {
         tags(Common.One(emptyList()))
-        compose.onNodeWithContentDescription("新增標籤").performTextInput("玩水")
-        compose.onNodeWithContentDescription("新增標籤").performImeAction()
+        input().performTextInput("玩水")
+        compose.onNodeWithText("新增「玩水」").performClick()
+        input().performTextInput("夜潛")
+        input().performImeAction()
         compose.onNodeWithText("確定").performClick()
-        assertEquals(listOf(DetailsPatch(tags = listOf("玩水"))), confirmed)
+        assertEquals(listOf(DetailsPatch(tags = listOf("夜潛", "玩水"))), confirmed)
+    }
+
+    @Test fun 標籤_新加的標籤出現在清單最前面且已勾選() {
+        tags(Common.One(emptyList()), suggestions = listOf("阿明"))
+        input().performTextInput("玩水")
+        input().performImeAction()
+        row("玩水", Role.Checkbox).assertIsSelected()
+        row("阿明", Role.Checkbox).assertIsNotSelected()
+    }
+
+    @Test fun 標籤_打的字跟既有的只差大小寫_不出現新增列() {
+        tags(Common.One(emptyList()), suggestions = listOf("Coser"))
+        input().performTextInput("coser")
+        compose.onNodeWithText("新增", substring = true).assertDoesNotExist()
+        row("Coser", Role.Checkbox).assertIsDisplayed()
     }
 
     @Test fun 標籤_全部移除後確定不能按() {
         tags(Common.One(listOf("露營")))
         compose.onNodeWithText("確定").assertIsEnabled()
-        compose.onNodeWithContentDescription("移除標籤 露營", substring = true).performClick()
+        compose.onNodeWithContentDescription("移除標籤 露營").performClick()
         compose.onNodeWithText("確定").assertIsNotEnabled()
     }
 
@@ -127,13 +192,6 @@ class Step3PickersTest {
         compose.onNodeWithText("確定").performClick()
         assertTrue(confirmed.isEmpty())
         assertEquals(1, dismissed)
-    }
-
-    @Test fun 標籤_點用過的標籤會加進去() {
-        tags(Common.One(emptyList()), suggestions = listOf("阿明"))
-        compose.onNodeWithText("阿明").performClick()
-        compose.onNodeWithText("確定").performClick()
-        assertEquals(listOf(DetailsPatch(tags = listOf("阿明"))), confirmed)
     }
 
     @Test fun 標籤_清除送空清單() {

@@ -1,5 +1,7 @@
 package com.xenyaa.videoshot.ui.shell
 
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import com.xenyaa.videoshot.wizard.ThumbMark
@@ -16,7 +18,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextReplacement
 import com.xenyaa.videoshot.core.folders.FolderSort
 import com.xenyaa.videoshot.core.home.monthLabel
 import com.xenyaa.videoshot.core.paging.ShotCursor
@@ -262,7 +263,8 @@ class AppRootWizardFinishTest {
     /** 第三步：開地點選擇器、打字、按【確定】，寫進目前勾選的那張。 */
     private fun fillPlace(name: String) {
         compose.onNodeWithContentDescription("地點").performClick()
-        compose.onNodeWithContentDescription("地點名稱").performTextReplacement(name)
+        compose.onNodeWithContentDescription("搜尋或新增地點").performTextInput(name)
+        compose.onNodeWithContentDescription("搜尋或新增地點").performImeAction()
         compose.onNodeWithText("確定").performClick()
     }
 

@@ -1,5 +1,7 @@
 package com.xenyaa.videoshot.wizard
 
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -12,7 +14,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextReplacement
 import com.xenyaa.videoshot.core.details.DetailsPatch
 import com.xenyaa.videoshot.core.details.ShotDetails
 import com.xenyaa.videoshot.ui.theme.VideoshotTheme
@@ -92,7 +93,8 @@ class Step3FieldBarTest {
     @Test fun 地點選擇器確定後回報修改() {
         show(stateOf())
         compose.onNodeWithContentDescription("地點").performClick()
-        compose.onNodeWithContentDescription("地點名稱").performTextReplacement("羅東")
+        compose.onNodeWithContentDescription("搜尋或新增地點").performTextInput("羅東")
+        compose.onNodeWithContentDescription("搜尋或新增地點").performImeAction()
         compose.onNodeWithText("確定").performClick()
         assertEquals(listOf(DetailsPatch(place = "羅東")), applied)
         // 確定之後抽屜關掉
