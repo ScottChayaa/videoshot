@@ -86,6 +86,37 @@ class LightboxHdTest {
     }
 
     @Test
+    fun 換過的被擋回呼也收得到() {
+        val hd = FakeLightboxHd()
+        var first = 0
+        var second = 0
+        val callback = mutableStateOf<() -> Unit>({ first++ })
+        compose.setContent {
+            VideoshotTheme {
+                LightboxScreen(
+                    items = shots,
+                    hasMore = false,
+                    startIndex = 0,
+                    loader = loader,
+                    onClose = {},
+                    onLoadMore = {},
+                    onIndexChange = {},
+                    actions = LightboxActions(),
+                    hd = hd,
+                    onHdBlocked = callback.value,
+                )
+            }
+        }
+        compose.waitForIdle()
+        callback.value = { second++ }
+        compose.waitForIdle()
+        hd.blocked.tryEmit(1)
+        compose.waitForIdle()
+        assertEquals(0, first)
+        assertEquals(1, second)
+    }
+
+    @Test
     fun 被擋的是滑走的那張不跳也不用掉() {
         val hd = FakeLightboxHd()
         show(hd)

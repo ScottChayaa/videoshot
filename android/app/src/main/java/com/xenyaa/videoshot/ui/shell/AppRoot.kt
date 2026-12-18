@@ -578,7 +578,7 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
             // 不會跟到照片頁、按【說明】沒反應、下次開 Lightbox 才冒出抽屜（階段 28 審查）
             val lightboxScope = rememberCoroutineScope()
             // 提示條按【說明】：停到幾點；null＝沒開
-            var hdHelpUntil by remember { mutableStateOf<Long?>(null) }
+            var hdHelpUntil by rememberSaveable { mutableStateOf<Long?>(null) }
             // 來源依目前在哪一格切換：分類分頁開著資料夾頁時，左右滑動範圍
             // 是那個資料夾本層，不是首頁的 homeState（規格第六節：「資料夾＝該資料夾本層」）。
             val inFolder = nav.tab == Tab.FOLDERS && folderVm != null
@@ -616,7 +616,8 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                             withDismissAction = true,
                             duration = SnackbarDuration.Long,
                         )
-                        if (result == SnackbarResult.ActionPerformed) hdHelpUntil = container.youtubeCooldown?.until() ?: 0L
+                        // 讀不到設定檔就當冷卻已過（說明寫「馬上會再試」），不讓 app 閃退
+                        if (result == SnackbarResult.ActionPerformed) hdHelpUntil = runCatching { container.youtubeCooldown?.until() }.getOrNull() ?: 0L
                     }
                 },
                 captureScope = scope,

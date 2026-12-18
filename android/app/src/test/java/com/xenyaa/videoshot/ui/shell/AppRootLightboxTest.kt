@@ -196,7 +196,12 @@ class AppRootLightboxTest {
         override suspend fun markRestoreDecisionMade() = Unit
     }
 
-    private class Fixture(seed: List<ShotRow>, private val hd: FakeLightboxHd? = null) : AppRootDeps {
+    private class Fixture(
+        seed: List<ShotRow>,
+        private val hd: FakeLightboxHd? = null,
+        private val cooldown: com.xenyaa.videoshot.backfill.YoutubeCooldown? = null,
+    ) : AppRootDeps {
+        override val youtubeCooldown get() = cooldown
         val repo = FakeLibraryRepo(seed)
         val savedImages = mutableListOf<String>()
         override val lightboxHd get() = hd
@@ -232,8 +237,12 @@ class AppRootLightboxTest {
         override suspend fun restore(backup: com.xenyaa.videoshot.backup.RemoteBackup) = error("這組測試不碰還原")
     }
 
-    private fun show(seed: List<ShotRow> = (1L..3L).map { row(it, it * 10.0) }, hd: FakeLightboxHd? = null): Fixture {
-        val fixture = Fixture(seed, hd)
+    private fun show(
+        seed: List<ShotRow> = (1L..3L).map { row(it, it * 10.0) },
+        hd: FakeLightboxHd? = null,
+        cooldown: com.xenyaa.videoshot.backfill.YoutubeCooldown? = null,
+    ): Fixture {
+        val fixture = Fixture(seed, hd, cooldown)
         compose.setContent {
             VideoshotTheme {
                 AppRoot(container = fixture, onExitApp = {})
@@ -269,6 +278,23 @@ class AppRootLightboxTest {
         compose.onNodeWithContentDescription("返回").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("YouTube 暫時限制連線，清楚的大圖稍後再補").assertDoesNotExist()
+    }
+
+    @Test
+    fun 讀不到冷卻時間_說明照樣打開不閃退() {
+        val hd = FakeLightboxHd()
+        show(hd = hd, cooldown = object : com.xenyaa.videoshot.backfill.YoutubeCooldown {
+            override suspend fun until(): Long = throw java.io.IOException("讀不到設定")
+            override suspend fun stop(nowSec: Long): Long = 0L
+            override suspend fun reset() = Unit
+        })
+        compose.onNodeWithContentDescription("片段縮圖 00:10").performClick()
+        compose.waitForIdle()
+        hd.blocked.tryEmit(1)
+        compose.waitForIdle()
+        compose.onNodeWithText("說明").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("馬上會再試", substring = true).assertIsDisplayed()
     }
 
     // ---- 2：關閉 Lightbox 回到首頁分頁，縮圖牆還在 ----

@@ -73,7 +73,11 @@ class HdCaptureTest {
     private class FakeCooldown : YoutubeCooldown {
         var untilSec = 0L
         var stops = 0
-        override suspend fun until(): Long = untilSec
+        var gate: CompletableDeferred<Unit>? = null
+        override suspend fun until(): Long {
+            gate?.await()
+            return untilSec
+        }
         override suspend fun stop(nowSec: Long): Long {
             stops++
             untilSec = nowSec + 3_600
@@ -441,6 +445,20 @@ class HdCaptureTest {
         settle()
         assertEquals(0, e.cooldown.stops)
         assertEquals(listOf(1L), e.blocked)
+    }
+
+    @Test
+    fun 等冷卻時換看別支影片_冷卻照樣開始() = runTest {
+        val e = Env(this)
+        val gate = CompletableDeferred<Unit>()
+        e.cooldown.gate = gate
+        e.pages["v1"] = failed(FetchResult.RATE_LIMITED)
+        e.capture.view(shot(1, "v1"))
+        settle()
+        e.capture.view(shot(2, "v2"))
+        gate.complete(Unit)
+        settle()
+        assertEquals(1, e.cooldown.stops)
     }
 
     @Test

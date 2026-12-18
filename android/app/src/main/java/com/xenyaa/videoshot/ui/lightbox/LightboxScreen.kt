@@ -240,8 +240,9 @@ fun LightboxScreen(
         }
         // 正在看的那張被 YouTube 擋住：這次開 app 只跳一次提示條（規格第六節「大圖」第 4 點）。
         // 先比編號再拿旗標，滑走的那張被擋不會用掉這一次
+        val blockedCallback by rememberUpdatedState(onHdBlocked)
         LaunchedEffect(hd) {
-            hd.blocked.collect { id -> if (id == currentShot.id && hd.takeBlockedNotice()) onHdBlocked() }
+            hd.blocked.collect { id -> if (id == currentShot.id && hd.takeBlockedNotice()) blockedCallback() }
         }
         DisposableEffect(hd) {
             onDispose {

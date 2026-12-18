@@ -19,9 +19,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** 截圖工作用一次播放器最多這麼久：載入、跳秒數各有 [HD_LOAD_TIMEOUT_MS]，再留時間切畫質與截圖 */
@@ -204,7 +206,10 @@ class HdCapture(
 
     /** 看的那張被擋：沒在冷卻就開始冷卻（冷卻中再擋不加次數，不然連點幾張就停到隔天），再通知畫面 */
     private suspend fun blockedView(shot: ShotRow) {
-        if (cooldown != null && cooldown.until() <= nowSec()) cooldown.stop(nowSec())
+        // 等設定檔時使用者換看別支影片會取消這個工作：冷卻還是要記下，不然晚一張才開始
+        withContext(NonCancellable) {
+            if (cooldown != null && cooldown.until() <= nowSec()) cooldown.stop(nowSec())
+        }
         _blocked.emit(shot.id)
     }
 

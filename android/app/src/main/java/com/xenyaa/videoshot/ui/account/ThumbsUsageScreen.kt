@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -26,9 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -68,7 +71,7 @@ fun ThumbsUsageScreen(
 ) {
     var confirmingDelete by remember { mutableStateOf(false) }
     // 暫停那一行點開的說明：停到幾點；null＝沒開
-    var helpUntil by remember { mutableStateOf<Long?>(null) }
+    var helpUntil by rememberSaveable { mutableStateOf<Long?>(null) }
     helpUntil?.let { until -> HdBlockedHelpSheet(until, System.currentTimeMillis() / 1000) { helpUntil = null } }
 
     Column(modifier.fillMaxSize()) {
@@ -175,7 +178,6 @@ private fun UsageRow(label: String, bytes: Long) {
     }
 }
 
-/** 冷卻到幾點，手機時區，例如 `12/15 18:30` */
 /** 暫停那行前面的沙漏，給測試找 */
 internal const val HD_PAUSED_ICON_TAG = "hdPausedIcon"
 
@@ -184,7 +186,14 @@ internal const val HD_PAUSED_ICON_TAG = "hdPausedIcon"
 private fun HdPausedNote(text: String, onClick: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                // 可以點的要讓 TalkBack 唸出是按鈕、說得出點了做什麼，高度至少 48dp
+                if (onClick != null) {
+                    Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "查看說明", role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
             .padding(start = AppTheme.spacing.s4, end = AppTheme.spacing.s4, bottom = AppTheme.spacing.s4),
         horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
         verticalAlignment = Alignment.CenterVertically,

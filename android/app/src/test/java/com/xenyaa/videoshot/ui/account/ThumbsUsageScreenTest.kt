@@ -1,6 +1,15 @@
 package com.xenyaa.videoshot.ui.account
 
 import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -201,21 +210,24 @@ class ThumbsUsageScreenTest {
     }
 
     private fun usage(hdUsageBytes: Long = 0L, hdStatus: HdBackgroundStatus = HdBackgroundStatus.Running) {
-        compose.setContent {
-            VideoshotTheme {
-                ThumbsUsageScreen(
-                    usageBytes = 1024,
-                    hdUsageBytes = hdUsageBytes,
-                    hdStatus = hdStatus,
-                    thumbColumns = 4,
-                    onSelectThumbColumns = {},
-                    backfillProgress = BackfillProgress(done = 0, total = 0, lostCount = 0),
-                    backfillActionError = null,
-                    onBack = {},
-                    onRetryLost = {},
-                    onDeleteLost = {},
-                )
-            }
+        compose.setContent { Screen(hdUsageBytes, hdStatus) }
+    }
+
+    @Composable
+    private fun Screen(hdUsageBytes: Long = 0L, hdStatus: HdBackgroundStatus = HdBackgroundStatus.Running) {
+        VideoshotTheme {
+            ThumbsUsageScreen(
+                usageBytes = 1024,
+                hdUsageBytes = hdUsageBytes,
+                hdStatus = hdStatus,
+                thumbColumns = 4,
+                onSelectThumbColumns = {},
+                backfillProgress = BackfillProgress(done = 0, total = 0, lostCount = 0),
+                backfillActionError = null,
+                onBack = {},
+                onRetryLost = {},
+                onDeleteLost = {},
+            )
         }
     }
 
@@ -244,6 +256,26 @@ class ThumbsUsageScreenTest {
         compose.onNodeWithText("YouTube 暫時限制連線，23:59 後繼續").performClick()
         compose.onNodeWithText("下次重試：今天 23:59", substring = true).assertIsDisplayed()
     }
+
+    @Test
+    fun 暫停那一行唸得出能點而且夠大() {
+        usage(hdStatus = HdBackgroundStatus.Paused(tonight()))
+        compose.onNodeWithText("YouTube 暫時限制連線，23:59 後繼續")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher("點擊說明是「查看說明」") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "查看說明" })
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun 轉螢幕後說明還開著() {
+        val restore = StateRestorationTester(compose)
+        restore.setContent { Screen(hdStatus = HdBackgroundStatus.Paused(tonight())) }
+        compose.onNodeWithText("YouTube 暫時限制連線，23:59 後繼續").performClick()
+        restore.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("下次重試：今天 23:59", substring = true).assertIsDisplayed()
+    }
+
+    private fun tonight() = LocalDate.now().atTime(23, 59).atZone(ZoneId.systemDefault()).toEpochSecond()
 
     @Test
     fun 到上限那一行不能點() {
