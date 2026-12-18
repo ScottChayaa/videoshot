@@ -1,11 +1,8 @@
 package com.xenyaa.videoshot.ui.account
 
 import com.xenyaa.videoshot.hd.HdBackgroundStatus
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +67,9 @@ fun ThumbsUsageScreen(
     hdStatus: HdBackgroundStatus = HdBackgroundStatus.Running,
 ) {
     var confirmingDelete by remember { mutableStateOf(false) }
+    // 暫停那一行點開的說明：停到幾點；null＝沒開
+    var helpUntil by remember { mutableStateOf<Long?>(null) }
+    helpUntil?.let { until -> HdBlockedHelpSheet(until, System.currentTimeMillis() / 1000) { helpUntil = null } }
 
     Column(modifier.fillMaxSize()) {
         AccountSettingHeader("照片", onBack)
@@ -99,7 +99,7 @@ fun ThumbsUsageScreen(
 
             // 暫停與上限兩行 scott 2026-12-18 定案（規格第七節）
             when (hdStatus) {
-                is HdBackgroundStatus.Paused -> HdPausedNote("YouTube 暫時限制連線，${formatUntil(hdStatus.untilSec)} 後繼續")
+                is HdBackgroundStatus.Paused -> HdPausedNote("YouTube 暫時限制連線，${formatHdUntil(hdStatus.untilSec, todayLabel = false)} 後繼續") { helpUntil = hdStatus.untilSec }
                 HdBackgroundStatus.DailyLimit -> HdPausedNote("今天已補滿 $HD_DAILY_VIDEO_LIMIT 支影片，明天繼續")
                 HdBackgroundStatus.Running -> Unit
             }
@@ -181,26 +181,18 @@ internal const val HD_PAUSED_ICON_TAG = "hdPausedIcon"
 
 /** 跟 [VsSettingNote] 同樣式，前面多一個灰色沙漏：暫停是暫時的、會自己恢復，不用警告色 */
 @Composable
-private fun HdPausedNote(text: String) {
+private fun HdPausedNote(text: String, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(start = AppTheme.spacing.s4, end = AppTheme.spacing.s4, bottom = AppTheme.spacing.s4),
+        Modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = AppTheme.spacing.s4, end = AppTheme.spacing.s4, bottom = AppTheme.spacing.s4),
         horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(VsIcons.Hourglass, contentDescription = null, tint = AppTheme.colors.textDim, modifier = Modifier.size(16.dp).testTag(HD_PAUSED_ICON_TAG))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = AppTheme.colors.textDim)
-    }
-}
-
-/** 冷卻最長到隔天 0 點：今天只寫時間，明天加「明天」，其他（例如改過時鐘）寫日期 */
-private fun formatUntil(sec: Long): String {
-    val at = Instant.ofEpochSecond(sec).atZone(ZoneId.systemDefault())
-    val time = at.format(DateTimeFormatter.ofPattern("HH:mm"))
-    val today = LocalDate.now()
-    return when (at.toLocalDate()) {
-        today -> time
-        today.plusDays(1) -> "明天 $time"
-        else -> at.format(DateTimeFormatter.ofPattern("M/d HH:mm"))
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = AppTheme.colors.textDim)
+        // 可以點的（暫停那一行）尾端加箭頭：點進去是被擋住時的說明
+        if (onClick != null) Icon(VsIcons.ChevronRight, contentDescription = null, tint = AppTheme.colors.textDim, modifier = Modifier.size(16.dp))
     }
 }
 

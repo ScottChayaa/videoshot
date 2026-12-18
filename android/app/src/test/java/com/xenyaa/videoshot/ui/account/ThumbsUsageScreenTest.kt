@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.performClick
 import com.xenyaa.videoshot.backfill.BackfillProgress
 import com.xenyaa.videoshot.core.format.formatBytes
@@ -234,6 +235,20 @@ class ThumbsUsageScreenTest {
         usage(hdStatus = HdBackgroundStatus.Paused(until))
         compose.onNodeWithText("YouTube 暫時限制連線，23:59 後繼續").assertIsDisplayed()
         compose.onNodeWithTag(HD_PAUSED_ICON_TAG, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun 點暫停那一行打開說明() {
+        val until = LocalDate.now().atTime(23, 59).atZone(ZoneId.systemDefault()).toEpochSecond()
+        usage(hdStatus = HdBackgroundStatus.Paused(until))
+        compose.onNodeWithText("YouTube 暫時限制連線，23:59 後繼續").performClick()
+        compose.onNodeWithText("下次重試：今天 23:59", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun 到上限那一行不能點() {
+        usage(hdStatus = HdBackgroundStatus.DailyLimit)
+        compose.onNodeWithText("今天已補滿 100 支影片，明天繼續").assertHasNoClickAction()
     }
 
     @Test
