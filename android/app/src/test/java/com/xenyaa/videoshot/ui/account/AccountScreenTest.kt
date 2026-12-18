@@ -84,6 +84,12 @@ class AccountScreenTest {
     }
 
     @Test
+    fun 照片列的已使用包含720p大圖() {
+        setContent(state.copy(hdUsageBytes = 5L * 1024 * 1024))
+        compose.onNodeWithText("已使用 16.8 MB").assertIsDisplayed()
+    }
+
+    @Test
     fun 沒連結時點hero的尚未設定備份會開備份() {
         var opened: AccountSection? = null
         setContent(state, onOpenSection = { opened = it })

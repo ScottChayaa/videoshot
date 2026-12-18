@@ -88,7 +88,7 @@ fun AccountScreen(
                     VsSettingDivider()
                     VsListRow(
                         "照片",
-                        subtitle = "已使用 ${formatBytes(state.storageUsageBytes)}",
+                        subtitle = "已使用 ${formatBytes(state.storageUsageBytes + state.hdUsageBytes)}",
                         icon = VsIcons.ImagePlus,
                         onClick = { onOpenSection(AccountSection.THUMBS) },
                     )
