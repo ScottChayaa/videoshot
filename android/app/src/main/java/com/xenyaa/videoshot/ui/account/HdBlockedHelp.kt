@@ -34,7 +34,7 @@ internal fun formatHdUntil(sec: Long, todayLabel: Boolean, today: LocalDate = Lo
 
 /**
  * 被 YouTube 擋住時的說明（規格第七節「被擋住時的說明」）：Lightbox 提示條的【說明】與帳號頁暫停那一行共用。
- * 只講三件事、寫出下次重試時間；不教使用者去 YouTube 通過驗證。⏳ 文案草稿，給 scott 看實際畫面定稿
+ * 只講三件事、寫出下次重試時間；不教使用者去 YouTube 通過驗證。文案與用抽屜 scott 2026-12-18 定稿
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -607,7 +607,7 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                 tagsOf = { shot -> container.libraryRepo.tagsOfShot(shot.id) },
                 tagsRefreshKey = shotEdits,
                 hd = container.lightboxHd,
-                // ⏳ 文案與停多久是草稿（規格第六節「大圖」第 4 點），給 scott 看實際畫面定稿
+                // 文案、停多久 scott 2026-12-18 看過實機畫面定稿（規格第六節「大圖」第 4 點）
                 onHdBlocked = {
                     lightboxScope.launch {
                         val result = snackbarHostState.showSnackbar(
