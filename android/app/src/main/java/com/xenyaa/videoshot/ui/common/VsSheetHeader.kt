@@ -63,12 +63,22 @@ fun VsTextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
  * （月份選擇器）高一截，月份選擇器選了月份、出現【清除】時自己也會變高。
  */
 @Composable
-fun VsSheetHeader(title: String, modifier: Modifier = Modifier, action: (@Composable RowScope.() -> Unit)? = null) {
+fun VsSheetHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    action: (@Composable RowScope.() -> Unit)? = null,
+) {
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().height(SheetHeaderHeight).padding(start = AppTheme.spacing.s4, end = AppTheme.spacing.s2),
+            Modifier
+                .fillMaxWidth()
+                .height(SheetHeaderHeight)
+                .padding(start = if (leading == null) AppTheme.spacing.s4 else AppTheme.spacing.s1, end = AppTheme.spacing.s2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 左邊的按鈕（例如選單的返回鈕）；標題列高度一樣
+            leading?.invoke()
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,

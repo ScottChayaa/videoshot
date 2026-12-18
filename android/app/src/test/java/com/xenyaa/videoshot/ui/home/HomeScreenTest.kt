@@ -264,14 +264,14 @@ class HomeScreenTest {
     @Test
     fun 抽屜開著時畫出篩選抽屜() {
         show(stateOf(row(1, "2026-03-05")).copy(draft = FilterDraft(emptySet(), emptySet())))
-        compose.onNodeWithText("套用").assertIsDisplayed()
-        compose.onNodeWithContentDescription("搜尋地點").assertIsDisplayed()
+        compose.onNodeWithContentDescription("篩選地點").assertIsDisplayed()
+        compose.onNodeWithContentDescription("篩選標籤").assertIsDisplayed()
     }
 
     @Test
     fun 抽屜關著時沒有篩選抽屜() {
         show(stateOf(row(1, "2026-03-05")))
-        compose.onNodeWithText("套用").assertDoesNotExist()
+        compose.onNodeWithContentDescription("篩選地點").assertDoesNotExist()
     }
 
     @Test

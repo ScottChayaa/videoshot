@@ -28,55 +28,27 @@ class HomeFilterStoreTest {
     }
 
     @Test
-    fun 沒有搜尋字時只列前100個_其餘算隱藏數() {
-        val options = (1..130).map { place("地點$it") } + (1..5).map { tag("標籤$it") }
-        val section = FilterLists.visible(options, isPlace = true, draft = draft())
-        assertEquals(100, section.shown.size)
-        assertEquals("地點1", section.shown.first().name)
-        assertEquals(30, section.hiddenCount)
-        assertTrue(section.shown.all { it.isPlace })
+    fun 超過100個候選全部列出() {
+        val options = (1..150).map { place("地點$it") } + (1..5).map { tag("標籤$it") }
+        val shown = FilterLists.visible(options, isPlace = true, draft = draft())
+        assertEquals(150, shown.size)
+        assertEquals("地點1", shown.first().name)
+        assertTrue(shown.all { it.isPlace })
     }
 
     @Test
     fun 已勾選但不在候選裡的補在最前面() {
         val options = listOf(place("礁溪"), place("宜蘭"))
-        val section = FilterLists.visible(options, isPlace = true, draft = draft(places = setOf("墾丁")))
-        assertEquals(listOf("墾丁", "礁溪", "宜蘭"), section.shown.map { it.name })
-        assertEquals(FilterOption("墾丁", true, emptyList()), section.shown.first())
-        assertEquals(0, section.hiddenCount)
+        val shown = FilterLists.visible(options, isPlace = true, draft = draft(places = setOf("墾丁")))
+        assertEquals(listOf("墾丁", "礁溪", "宜蘭"), shown.map { it.name })
+        assertEquals(FilterOption("墾丁", true, emptyList()), shown.first())
     }
 
     @Test
     fun 已勾選且在候選裡的維持原本位置() {
         val options = listOf(place("礁溪"), place("宜蘭"), place("墾丁"))
-        val section = FilterLists.visible(options, isPlace = true, draft = draft(places = setOf("墾丁")))
-        assertEquals(listOf("礁溪", "宜蘭", "墾丁"), section.shown.map { it.name })
-    }
-
-    /** 已勾選的項目不能因為超過上限就看不到。 */
-    @Test
-    fun 超出前100個的已勾選項目照樣列出_其餘算隱藏數() {
-        val options = (1..130).map { place("地點$it") }
-        val section = FilterLists.visible(options, true, draft(places = setOf("地點120", "地點110", "地點10")))
-        assertEquals((1..100).map { "地點$it" } + listOf("地點110", "地點120"), section.shown.map { it.name })
-        // 後 30 個裡有 2 個已勾選、已經列出，剩 28 個沒列
-        assertEquals(28, section.hiddenCount)
-    }
-
-    @Test
-    fun 前100個內的已勾選項目維持原位() {
-        val options = (1..130).map { place("地點$it") }
-        val section = FilterLists.visible(options, true, draft(places = setOf("地點5")))
-        assertEquals((1..100).map { "地點$it" }, section.shown.map { it.name })
-        assertEquals(30, section.hiddenCount)
-    }
-
-    @Test
-    fun 後面全是已勾選則隱藏數為零() {
-        val options = (1..102).map { place("地點$it") }
-        val section = FilterLists.visible(options, true, draft(places = setOf("地點101", "地點102")))
-        assertEquals(102, section.shown.size)
-        assertEquals(0, section.hiddenCount)
+        val shown = FilterLists.visible(options, isPlace = true, draft = draft(places = setOf("墾丁")))
+        assertEquals(listOf("礁溪", "宜蘭", "墾丁"), shown.map { it.name })
     }
 
     @Test
@@ -84,20 +56,18 @@ class HomeFilterStoreTest {
         val options = (1..60).map { place("礁溪$it") } +
             place("溫泉鄉", "礁溪") + place("Taipei", "台北") + place("其他")
         val byName = FilterLists.visible(options, true, draft(query = mapOf(true to "礁溪", false to "")))
-        assertEquals(61, byName.shown.size)
-        assertEquals(0, byName.hiddenCount)
-        assertTrue(byName.shown.any { it.name == "溫泉鄉" })
+        assertEquals(61, byName.size)
+        assertTrue(byName.any { it.name == "溫泉鄉" })
 
         val byCase = FilterLists.visible(options, true, draft(query = mapOf(true to "TAIP", false to "")))
-        assertEquals(listOf("Taipei"), byCase.shown.map { it.name })
+        assertEquals(listOf("Taipei"), byCase.map { it.name })
     }
 
     @Test
-    fun 搜尋結果也最多100個() {
-        val options = (1..150).map { place("礁溪$it") }
-        val section = FilterLists.visible(options, true, draft(query = mapOf(true to "礁溪", false to "")))
-        assertEquals(100, section.shown.size)
-        assertEquals(50, section.hiddenCount)
+    fun 搜尋字前後空白去掉_只有空白等於沒搜尋() {
+        val options = listOf(place("礁溪"), place("宜蘭"))
+        assertEquals(listOf("礁溪"), FilterLists.visible(options, true, draft(query = mapOf(true to " 礁 ", false to ""))).map { it.name })
+        assertEquals(2, FilterLists.visible(options, true, draft(query = mapOf(true to "   ", false to ""))).size)
     }
 
     // ---- 分頁 ----
@@ -137,8 +107,8 @@ class HomeFilterStoreTest {
     @Test
     fun 地點區與標籤區各看各的() {
         val options = listOf(place("礁溪"), tag("溫泉"), place("宜蘭"), tag("夜市"))
-        assertEquals(listOf("礁溪", "宜蘭"), FilterLists.visible(options, true, draft()).shown.map { it.name })
-        assertEquals(listOf("溫泉", "夜市"), FilterLists.visible(options, false, draft()).shown.map { it.name })
+        assertEquals(listOf("礁溪", "宜蘭"), FilterLists.visible(options, true, draft()).map { it.name })
+        assertEquals(listOf("溫泉", "夜市"), FilterLists.visible(options, false, draft()).map { it.name })
     }
 
     @Test

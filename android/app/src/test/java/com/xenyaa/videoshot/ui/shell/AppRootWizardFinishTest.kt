@@ -1,5 +1,7 @@
 package com.xenyaa.videoshot.ui.shell
 
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import com.xenyaa.videoshot.wizard.ThumbMark
 import com.xenyaa.videoshot.data.repo.FakeCacheRepo
 import com.xenyaa.videoshot.data.FacetUsage
@@ -302,8 +304,11 @@ class AppRootWizardFinishTest {
         // 最舊的 2020-01 那 10 張在宜蘭；篩選後首頁只剩它們
         show(seed().map { if (it.eventDate.startsWith("2020-01")) it.copy(place = "宜蘭") else it })
         compose.onNodeWithContentDescription("依地點與標籤篩選").performClick()
+        compose.onNodeWithContentDescription("篩選地點").performClick()
         compose.onNodeWithText("宜蘭").performClick()
-        compose.onNodeWithText("套用").performClick()
+        compose.onNodeWithText("完成").performClick()
+        // 回到第一層後把抽屜滑掉（拖曳把手的「關閉」無障礙動作）
+        compose.onNodeWithContentDescription("拖曳控點").performSemanticsAction(SemanticsActions.Dismiss)
         compose.onNodeWithContentDescription("依地點與標籤篩選")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已套用 1 個篩選條件"))
         compose.onNodeWithText(monthLabel("2020-03")).assertDoesNotExist()

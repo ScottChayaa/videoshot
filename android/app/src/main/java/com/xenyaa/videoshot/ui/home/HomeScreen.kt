@@ -86,7 +86,7 @@ fun HomeScreen(
     onToggleDraft: (FilterOption) -> Unit = {},
     onDraftQuery: (isPlace: Boolean, text: String) -> Unit = { _, _ -> },
     onClearDraft: () -> Unit = {},
-    onApplyFilter: () -> Unit = {},
+    onCommitFilter: () -> Unit = {},
     /** 關抽屜但不套用（滑掉、點背景、返回）：草稿作廢 */
     onDismissFilter: () -> Unit = {},
     /** 抽屜候選讀取失敗時的【重試】：只重讀候選，草稿不動 */
@@ -302,7 +302,7 @@ fun HomeScreen(
                 onToggle = onToggleDraft,
                 onQuery = onDraftQuery,
                 onClear = onClearDraft,
-                onApply = onApplyFilter,
+                onCommit = onCommitFilter,
                 onDismiss = onDismissFilter,
                 status = state.filterOptionsStatus,
                 onRetry = onRetryFilterOptions,

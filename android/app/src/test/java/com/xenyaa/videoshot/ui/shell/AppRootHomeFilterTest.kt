@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.ui.shell
 
+import androidx.compose.ui.test.performSemanticsAction
 import com.xenyaa.videoshot.wizard.ThumbMark
 import com.xenyaa.videoshot.data.repo.FakeCacheRepo
 import com.xenyaa.videoshot.data.FacetUsage
@@ -245,8 +246,11 @@ class AppRootHomeFilterTest {
 
     private fun applyDrawerPlace(name: String) {
         compose.onNodeWithContentDescription("依地點與標籤篩選").performClick()
+        compose.onNodeWithContentDescription("篩選地點").performClick()
         compose.onNodeWithText(name).performClick()
-        compose.onNodeWithText("套用").performClick()
+        compose.onNodeWithText("完成").performClick()
+        // 回到第一層後把抽屜滑掉（拖曳把手的「關閉」無障礙動作）
+        compose.onNodeWithContentDescription("拖曳控點").performSemanticsAction(SemanticsActions.Dismiss)
     }
 
     /** 設計決議 3、4：開抽屜勾一個地點、按【套用】，首頁縮圖牆只剩那個地點的圖。 */

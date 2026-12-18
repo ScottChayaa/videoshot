@@ -21,36 +21,19 @@ data class FilterDraft(
     fun isSelected(option: FilterOption) = if (option.isPlace) option.name in places else option.name in tags
 }
 
-/** @param hiddenCount 超過 [FilterLists.MAX_SHOWN] 沒列出來的個數（已勾選的不算，它們一定列出） */
-data class FilterSection(val shown: List<FilterOption>, val hiddenCount: Int)
-
-/** 抽屜每一區實際要畫哪些小膠囊（純函式，畫面與測試共用）。 */
+/** 抽屜選單每一區要列哪些選項（純函式，畫面與測試共用）。清單只畫看得到的列，候選再多也全部列出 */
 object FilterLists {
-    /**
-     * 每區最多列幾個（有沒有搜尋字都一樣），其餘靠搜尋框找。上限是為了抽屜的分頁計算與記憶體：
-     * 候選可能上千個，分頁要先量過每顆的寬度。
-     */
-    const val MAX_SHOWN = 100
-
-    fun visible(options: List<FilterOption>, isPlace: Boolean, draft: FilterDraft): FilterSection {
+    /** 已勾選但不在候選裡的（例如不在目前時間範圍內）排最前面，不會被偷偷取消；搜尋字比對名稱與別名 */
+    fun visible(options: List<FilterOption>, isPlace: Boolean, draft: FilterDraft): List<FilterOption> {
         val pool = options.filter { it.isPlace == isPlace }
         val selected = if (isPlace) draft.places else draft.tags
         val missing = (selected - pool.map { it.name }.toSet()).sorted()
             .map { FilterOption(it, isPlace, emptyList()) }
         val query = draft.query[isPlace].orEmpty().trim()
-        val all = if (query.isEmpty()) {
-            missing + pool
-        } else {
-            (missing + pool).filter { o ->
-                o.name.contains(query, ignoreCase = true) || o.aliases.any { it.contains(query, ignoreCase = true) }
-            }
+        if (query.isEmpty()) return missing + pool
+        return (missing + pool).filter { o ->
+            o.name.contains(query, ignoreCase = true) || o.aliases.any { it.contains(query, ignoreCase = true) }
         }
-        if (all.size <= MAX_SHOWN) return FilterSection(all, 0)
-        // 已勾選的項目不能因為超過上限就看不到（使用者看不到自己選了什麼）：
-        // 前 100 個照列，超出的已勾選項目依原順序接在後面，隱藏數只算還沒勾選的
-        val tail = all.drop(MAX_SHOWN)
-        val tailSelected = tail.filter { draft.isSelected(it) }
-        return FilterSection(all.take(MAX_SHOWN) + tailSelected, tail.size - tailSelected.size)
     }
 }
 
