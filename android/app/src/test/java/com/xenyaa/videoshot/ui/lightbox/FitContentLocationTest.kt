@@ -23,12 +23,4 @@ class FitContentLocationTest {
     fun 小圖也會放大撐滿() {
         assertEquals(1080f, FitContentLocation(320f / 180f).location(area, LayoutDirection.Ltr).width, 0.01f)
     }
-
-    @Test
-    fun 沒有圖用十六比九() {
-        assertEquals(
-            FitContentLocation(16f / 9f).location(area, LayoutDirection.Ltr),
-            fitLocationFor(null).location(area, LayoutDirection.Ltr),
-        )
-    }
 }

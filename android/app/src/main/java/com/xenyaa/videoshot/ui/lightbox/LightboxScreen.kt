@@ -2,9 +2,11 @@ package com.xenyaa.videoshot.ui.lightbox
 
 import com.xenyaa.videoshot.core.hd.HD_NEIGHBORS
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -19,6 +21,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import me.saket.telephoto.zoomable.DoubleClickToZoomListener
+import me.saket.telephoto.zoomable.ZoomSpec
+import me.saket.telephoto.zoomable.rememberZoomableState
+import me.saket.telephoto.zoomable.zoomable
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -149,6 +156,13 @@ interface LightboxHd {
     fun evict(shotId: Long)
 }
 
+/** 縮放上限：有 720p 時 3 倍；只有長邊 320 的小圖時 1.5 倍，再大只會更糊 */
+private const val HD_MAX_ZOOM = 3f
+private const val THUMB_MAX_ZOOM = 1.5f
+
+/** 點兩下放大到的倍數（不超過上限） */
+private const val DOUBLE_TAP_ZOOM = 2.5f
+
 /** 720p 拿到之後疊上去的淡入時間 */
 private const val HD_FADE_MS = 200
 
@@ -216,6 +230,8 @@ fun LightboxScreen(
     val showing = remember { mutableStateOf(true) }
     DisposableEffect(Unit) { onDispose { showing.value = false } }
     val capturingIds = remember { mutableSetOf<Long>() }
+    // 【截圖】成功還停在這一張：遞增它，目前那頁先縮回原大小再飛
+    var zoomResetTick by remember { mutableIntStateOf(0) }
 
     // 720p（規格第七節）：停在哪一張就讀那張，沒有就請截圖工作截；前後各一張先讀進記憶體，滑動途中也是 720p。
     // 拖動時不放下手上的截圖（同一支影片停下時接著截），離開時才告訴它不看了。
@@ -357,7 +373,29 @@ fun LightboxScreen(
                         .semantics { contentDescription = "收藏的大圖" },
                 ) { page ->
                     val pageShot = items[page]
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    // 縮放（規格第六節「縮放」）：倍數以等比撐滿大圖區為 1 倍
+                    // 720p 在放大途中換上來，上限跟著變、目前的縮放不還原（rememberZoomableState 每次重組都套用新的 zoomSpec）
+                    val hasHd = remember(pageShot.id, hdTick) { hd?.peek(pageShot.id) != null }
+                    val maxZoom = if (hasHd) HD_MAX_ZOOM else THUMB_MAX_ZOOM
+                    val zoom = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = maxZoom))
+                    // 圖的寬高比量小圖框：它照圖本身的比例排版，拿不到圖時是 16:9 的預留框；720p 是同一支影片、比例一樣
+                    var aspect by remember(pageShot.id) { mutableFloatStateOf(16f / 9f) }
+                    zoom.setContentLocation(FitContentLocation(aspect))
+                    // 滑走的那頁立刻還原：縮放狀態會被保存，不還原的話滑回來還是放大的
+                    if (pager.settledPage != page) {
+                        LaunchedEffect(Unit) { zoom.resetZoom(animationSpec = SnapSpec()) }
+                    }
+                    if (page == pager.currentPage) {
+                        LaunchedEffect(zoomResetTick) { if (zoomResetTick > 0) zoom.resetZoom() }
+                    }
+                    Box(
+                        Modifier.fillMaxSize().zoomable(
+                            zoom,
+                            // 上限比 2.5 倍小（只有小圖）時點兩下放到上限；不取小的話放不到 2.5 倍，就永遠還原不了
+                            onDoubleClick = DoubleClickToZoomListener.cycle(minOf(DOUBLE_TAP_ZOOM, maxZoom)),
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         ThumbImage(
                             shot = pageShot,
                             loader = loader,
@@ -366,6 +404,7 @@ fun LightboxScreen(
                             showTimeOnPlaceholder = false,
                             // 照圖本身的寬高比完整顯示：直式影片（Shorts）的圖是直的，裁成 16:9 會只剩中間一條
                             fitImageAspect = true,
+                            modifier = Modifier.onSizeChanged { if (it.height > 0) aspect = it.width.toFloat() / it.height },
                         )
                         if (hd != null) HdLayer(pageShot.id, hd, hdTick)
                     }
@@ -414,7 +453,9 @@ fun LightboxScreen(
                             captureScope.launch {
                                 try {
                                     val jpeg = hd?.screenshot(target)
-                                    capture(target, jpeg, showing.value && currentShot.id == target.id, flight, actions)
+                                    val here = showing.value && currentShot.id == target.id
+                                    if (jpeg != null && here) zoomResetTick++
+                                    capture(target, jpeg, here, flight, actions)
                                 } finally {
                                     capturingIds.remove(target.id)
                                 }
