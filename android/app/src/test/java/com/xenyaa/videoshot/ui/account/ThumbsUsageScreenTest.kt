@@ -246,13 +246,13 @@ class ThumbsUsageScreenTest {
     @Test
     fun 今天到上限顯示() {
         usage(hdStatus = HdBackgroundStatus.DailyLimit)
-        compose.onNodeWithText("今天的背景補圖已達上限").assertIsDisplayed()
+        compose.onNodeWithText("今天已補滿 100 支影片，明天繼續").assertIsDisplayed()
     }
 
     @Test
     fun 正常時兩行都不出現() {
         usage()
         compose.onNodeWithText("背景補圖已暫停", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("今天的背景補圖已達上限").assertDoesNotExist()
+        compose.onNodeWithText("今天已補滿 100 支影片，明天繼續").assertDoesNotExist()
     }
 }

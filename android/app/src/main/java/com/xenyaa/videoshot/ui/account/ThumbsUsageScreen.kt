@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.xenyaa.videoshot.backfill.BackfillProgress
 import com.xenyaa.videoshot.core.format.formatBytes
+import com.xenyaa.videoshot.core.hd.HD_DAILY_VIDEO_LIMIT
 import com.xenyaa.videoshot.core.home.THUMB_COLUMN_CHOICES
 import com.xenyaa.videoshot.core.home.DEFAULT_THUMB_COLUMNS
 import com.xenyaa.videoshot.ui.common.ButtonVariant
@@ -96,10 +97,10 @@ fun ThumbsUsageScreen(
             }
             VsSettingNote("小圖沒有容量上限；720p 大圖最多 2 GB，超過時刪最久沒看過的")
 
-            // 暫停那行 scott 2026-12-18 定案；⏳ 上限那行還是草稿（規格第七節「被擋住時的說明」）
+            // 暫停與上限兩行 scott 2026-12-18 定案（規格第七節）
             when (hdStatus) {
                 is HdBackgroundStatus.Paused -> HdPausedNote("YouTube 暫時限制連線，${formatUntil(hdStatus.untilSec)} 後繼續")
-                HdBackgroundStatus.DailyLimit -> VsSettingNote("今天的背景補圖已達上限")
+                HdBackgroundStatus.DailyLimit -> HdPausedNote("今天已補滿 $HD_DAILY_VIDEO_LIMIT 支影片，明天繼續")
                 HdBackgroundStatus.Running -> Unit
             }
 
