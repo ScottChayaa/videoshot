@@ -95,12 +95,21 @@ class Step3PickersTest {
         assertEquals(listOf(DetailsPatch(place = "宜蘭")), confirmed)
     }
 
-    @Test fun 地點_鍵盤完成鍵等於新增() {
-        place(Common.One(null))
-        input().performTextInput("宜蘭")
+    @Test fun 地點_鍵盤完成鍵不會用打到一半的字建新地點() {
+        place(Common.One("冬山河"), suggestions = listOf("冬山河"))
+        input().performTextInput("礁")
         input().performImeAction()
+        compose.onNodeWithContentDescription("移除地點 冬山河").assertExists() // 原本的還在，沒有被「礁」蓋掉
+        compose.onNodeWithText("新增「礁」").assertIsDisplayed()
         compose.onNodeWithText("確定").performClick()
-        assertEquals(listOf(DetailsPatch(place = "宜蘭")), confirmed)
+        assertTrue(confirmed.isEmpty())
+    }
+
+    @Test fun 標籤_有名叫create的標籤時打cre不會閃退() {
+        tags(Common.One(emptyList()), suggestions = listOf("create"))
+        input().performTextInput("cre")
+        compose.onNodeWithText("新增「cre」").assertIsDisplayed()
+        row("create", Role.Checkbox).assertIsDisplayed()
     }
 
     @Test fun 地點_打的字跟既有的只差大小寫或空白_不出現新增列() {

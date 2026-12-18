@@ -1,6 +1,5 @@
 package com.xenyaa.videoshot.wizard
 
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -94,7 +93,7 @@ class Step3FieldBarTest {
         show(stateOf())
         compose.onNodeWithContentDescription("地點").performClick()
         compose.onNodeWithContentDescription("搜尋或新增地點").performTextInput("羅東")
-        compose.onNodeWithContentDescription("搜尋或新增地點").performImeAction()
+        compose.onNodeWithText("新增「羅東」").performClick()
         compose.onNodeWithText("確定").performClick()
         assertEquals(listOf(DetailsPatch(place = "羅東")), applied)
         // 確定之後抽屜關掉

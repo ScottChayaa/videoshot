@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.ui.common
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -76,6 +77,7 @@ fun VsTagChip(
     count: Int? = null,
     size: ChipSize = ChipSize.Regular,
     onClick: (() -> Unit)? = null,
+    singleLine: Boolean = false,
 ) {
     val regular = size == ChipSize.Regular
     val shape = RoundedCornerShape(AppTheme.radii.sm)
@@ -127,7 +129,8 @@ fun VsTagChip(
             // 圖示直接畫向量圖，不經 Icon（少一層語意與版面節點；本來就不唸）
             Box(Modifier.size(iconSize).paint(rememberVectorPainter(kind.icon), colorFilter = ColorFilter.tint(iconTint)))
             if (count == null) {
-                Text(name, style = textStyle, color = ink)
+                // singleLine：名稱太長時單行加省略號（篩選抽屜第一層的欄位列）
+                Text(name, style = textStyle, color = ink, maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
             } else {
                 Text(
                     buildAnnotatedString {

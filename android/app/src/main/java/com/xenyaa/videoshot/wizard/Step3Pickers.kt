@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.wizard
 
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.xenyaa.videoshot.ui.common.VsPickerSearchBox
 import com.xenyaa.videoshot.ui.common.VsOptionRow
 import com.xenyaa.videoshot.ui.common.VsCreateOptionRow
@@ -57,6 +58,7 @@ internal fun PlacePickerSheet(
     val initial = (field as? Common.One<String?>)?.value?.takeIf { it.isNotBlank() }
     var selected by remember { mutableStateOf(initial) }
     var query by remember { mutableStateOf("") }
+    val keyboard = LocalSoftwareKeyboardController.current
     fun pick(raw: String) {
         val name = raw.trim()
         if (name.isNotEmpty()) selected = existing(name, suggestions) ?: name
@@ -86,6 +88,12 @@ internal fun PlacePickerSheet(
             mixedPlaceholder = mixed,
             create = query.trim().takeIf { it.isNotEmpty() && existing(it, rows) == null },
             onCreate = ::pick,
+            // 鍵盤完成鍵只選「只差大小寫」的既有地點，其他情況只收鍵盤：很多人按完成鍵只是要收鍵盤，
+            // 打到一半的字（「礁」）不能就這樣變成新地點、蓋掉原本的值；要新地點點「新增「某某」」那一列
+            onDone = {
+                existing(query.trim(), suggestions)?.let(::pick)
+                keyboard?.hide()
+            },
             rows = rows,
             isSelected = { it == selected },
             onRowClick = ::pick,
@@ -143,6 +151,7 @@ internal fun TagPickerSheet(
             mixedPlaceholder = mixed,
             create = query.trim().takeIf { it.isNotEmpty() && existing(it, suggestions + tags) == null },
             onCreate = ::add,
+            onDone = { add(query) },
             rows = rows,
             isSelected = { it in tags },
             onRowClick = { tag -> if (tag in tags) tags = tags - tag else add(tag) },
@@ -171,6 +180,7 @@ private fun ColumnScope.OptionList(
     mixedPlaceholder: Boolean,
     create: String?,
     onCreate: (String) -> Unit,
+    onDone: () -> Unit,
     rows: List<String>,
     isSelected: (String) -> Boolean,
     onRowClick: (String) -> Unit,
@@ -185,11 +195,12 @@ private fun ColumnScope.OptionList(
         placeholder = placeholder,
         modifier = Modifier.padding(horizontal = AppTheme.spacing.s4),
         mixedPlaceholder = mixedPlaceholder,
-        onDone = { onCreate(query) },
+        onDone = onDone,
     )
     LazyColumn(Modifier.weight(1f, fill = false)) {
-        if (create != null) item(key = "create") { VsCreateOptionRow(create, { onCreate(create) }) }
-        items(rows, key = { it }) { name ->
+        // key 加前綴：有個標籤剛好叫「create」時，新增列跟它的 key 不能撞（重複的 key 會閃退）
+        if (create != null) item(key = "create:") { VsCreateOptionRow(create, { onCreate(create) }) }
+        items(rows, key = { "option:$it" }) { name ->
             VsOptionRow(name, kind, isSelected(name), { onRowClick(name) }, single = single, query = query)
         }
     }

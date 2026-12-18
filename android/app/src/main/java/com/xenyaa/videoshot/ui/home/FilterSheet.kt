@@ -113,7 +113,10 @@ private fun FieldsLevel(draft: FilterDraft, onClear: () -> Unit, onOpen: (isPlac
     }
 }
 
-/** 第一層的一列：左邊欄位名稱、中間已選的（最多 [FIELD_MAX_SHOWN] 個，多的寫「＋N」；沒選寫「全部」）、右邊箭頭 */
+/**
+ * 第一層的一列：左邊欄位名稱、中間已選的（最多 [FIELD_MAX_SHOWN] 個，多的寫「＋N」；沒選寫「全部」）、右邊箭頭。
+ * 「＋N」固定放在箭頭左邊，不跟膠囊一起排，名稱再長也不會被擠掉
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterFieldRow(label: String, selected: List<String>, kind: ChipKind, onClick: () -> Unit) {
@@ -131,23 +134,23 @@ private fun FilterFieldRow(label: String, selected: List<String>, kind: ChipKind
         if (selected.isEmpty()) {
             Text("全部", style = MaterialTheme.typography.bodyLarge, color = AppTheme.colors.textDim, modifier = Modifier.weight(1f))
         } else {
-            // 最多兩行：前兩個可能很長（「加勒比海無人島」），一行放不下就換行，名稱太長自己省略
+            // 最多兩行：前兩個可能很長（「加勒比海無人島」），一行放不下就換行，名稱太長單行加省略號
             FlowRow(
                 Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
                 itemVerticalAlignment = Alignment.CenterVertically,
                 maxLines = 2,
             ) {
-                selected.take(FIELD_MAX_SHOWN).forEach { VsTagChip(it, kind, size = ChipSize.Mini) }
-                if (selected.size > FIELD_MAX_SHOWN) {
-                    Text(
-                        "＋${selected.size - FIELD_MAX_SHOWN}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AppTheme.colors.textDim,
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                    )
-                }
+                selected.take(FIELD_MAX_SHOWN).forEach { VsTagChip(it, kind, size = ChipSize.Mini, singleLine = true) }
+            }
+            if (selected.size > FIELD_MAX_SHOWN) {
+                Text(
+                    "＋${selected.size - FIELD_MAX_SHOWN}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AppTheme.colors.textDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                )
             }
         }
         Icon(VsIcons.ChevronRight, contentDescription = null, tint = AppTheme.colors.textDim, modifier = Modifier.size(20.dp))

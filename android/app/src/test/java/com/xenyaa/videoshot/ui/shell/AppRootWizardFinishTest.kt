@@ -1,6 +1,5 @@
 package com.xenyaa.videoshot.ui.shell
 
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
@@ -264,7 +263,7 @@ class AppRootWizardFinishTest {
     private fun fillPlace(name: String) {
         compose.onNodeWithContentDescription("地點").performClick()
         compose.onNodeWithContentDescription("搜尋或新增地點").performTextInput(name)
-        compose.onNodeWithContentDescription("搜尋或新增地點").performImeAction()
+        compose.onNodeWithText("新增「${name}」").performClick()
         compose.onNodeWithText("確定").performClick()
     }
 

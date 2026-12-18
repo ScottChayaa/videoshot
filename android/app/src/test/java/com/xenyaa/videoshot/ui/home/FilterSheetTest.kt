@@ -27,6 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -96,6 +97,16 @@ class FilterSheetTest {
 
     @Test fun 欄位列遇到長名稱高度不超過兩行() {
         show(draft = FilterDraft(setOf("加勒比海無人島", "佛羅里達", "女兒國縣城"), emptySet()))
+        val height = compose.onNodeWithContentDescription("篩選地點", substring = true).getUnclippedBoundsInRoot().height
+        assertTrue("欄位列高 $height", height <= 96.dp)
+    }
+
+    /** 長輩常把字級調到 2 倍 */
+    @Test fun 欄位列兩個很長的名稱再加一個_加N還看得到_高度不超過兩行() {
+        RuntimeEnvironment.setFontScale(2f)
+        val long = "加勒比海無人島加勒比海無人島"
+        show(draft = FilterDraft(setOf("${long}甲", "${long}乙", "丙"), emptySet()))
+        compose.onNodeWithText("＋1").assertIsDisplayed()
         val height = compose.onNodeWithContentDescription("篩選地點", substring = true).getUnclippedBoundsInRoot().height
         assertTrue("欄位列高 $height", height <= 96.dp)
     }

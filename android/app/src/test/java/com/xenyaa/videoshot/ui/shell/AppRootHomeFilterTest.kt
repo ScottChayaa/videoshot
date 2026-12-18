@@ -1,6 +1,5 @@
 package com.xenyaa.videoshot.ui.shell
 
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performSemanticsAction
 import com.xenyaa.videoshot.wizard.ThumbMark
@@ -355,7 +354,7 @@ class AppRootHomeFilterTest {
         // 長按地點那一格（日期也能長按，排除它）
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and !hasText("2026年3月2日")).performTouchInput { longClick() }
         compose.onNodeWithContentDescription("搜尋或新增地點").performTextInput("墾丁")
-        compose.onNodeWithContentDescription("搜尋或新增地點").performImeAction()
+        compose.onNodeWithText("新增「墾丁」").performClick()
         compose.onNodeWithText("確定").performClick()
         compose.waitForIdle()
 
