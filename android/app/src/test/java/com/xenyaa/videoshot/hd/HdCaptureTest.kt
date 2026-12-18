@@ -335,6 +335,58 @@ class HdCaptureTest {
     }
 
     @Test
+    fun 搜尋途中換看別張_存目前最像的接著做下一張() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        val b = shot(2, "v1", at = 40.0)
+        e.ownSmall(a)
+        e.ownSmall(b)
+        // a 一直不像（沒換看別張的話會找滿 9 格）；換看 b 之後回預設 8.0，b 第一格就像
+        e.codec.diff = 30.0
+        e.codec.diffs += listOf(30.0, 25.0)
+        e.codec.onCall = { if (it == 2) { e.capture.view(b); e.codec.diff = 8.0 } }
+        e.capture.view(a)
+        settle()
+        assertEquals(3, e.codec.calls)
+        assertEquals(2, e.savedFrame(a))
+        assertEquals(3, e.savedFrame(b))
+        assertEquals("ok", e.hdState(1))
+        assertEquals("ok", e.hdState(2))
+    }
+
+    @Test
+    fun 搜尋途中按截圖_不等找完() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        e.ownSmall(a)
+        e.codec.diff = 30.0
+        var shotResult: kotlinx.coroutines.Deferred<ByteArray?>? = null
+        // 假播放器跳轉不會暫停，要當下就排進去（真的 WebView 每一步都會讓出執行緒）
+        e.codec.onCall = {
+            if (it == 2) shotResult = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { e.capture.screenshot(shot(3, "v1")) }
+        }
+        e.capture.view(a)
+        settle()
+        assertEquals(2, e.codec.calls)
+        assertEquals("ok", e.hdState(1))
+        assertArrayEquals(byteArrayOf(9, 9), shotResult!!.await())
+    }
+
+    @Test
+    fun 搜尋途中暫停_不存也不記狀態() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        e.ownSmall(a)
+        e.codec.diff = 30.0
+        e.codec.onCall = { if (it == 2) e.capture.setPaused(true) }
+        e.capture.view(a)
+        settle()
+        assertFalse(e.hdExists(a))
+        assertEquals("none", e.hdState(1))
+        assertTrue(e.written.isEmpty())
+    }
+
+    @Test
     fun 逾時存目前最像的() = runTest {
         val e = Env(this)
         val a = shot(1, "v1")
