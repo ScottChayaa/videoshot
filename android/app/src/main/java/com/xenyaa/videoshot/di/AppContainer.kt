@@ -84,6 +84,7 @@ import com.xenyaa.videoshot.hd.BitmapHdCodec
 import com.xenyaa.videoshot.hd.HdCapture
 import com.xenyaa.videoshot.hd.AndroidHdConditions
 import com.xenyaa.videoshot.hd.HdBackground
+import com.xenyaa.videoshot.hd.HdBackgroundStatus
 import com.xenyaa.videoshot.hd.HdCacheKeeper
 import com.xenyaa.videoshot.core.hd.HD_PREFETCH_LIMIT
 import kotlinx.coroutines.delay
@@ -472,6 +473,8 @@ class AppContainer(context: Context) : AppRootDeps {
              * 那些是可重建的快取（AGENTS.md「無法重建的在 library.db，DB 外面的都能重建」），
              * 使用者關心的是「圖庫本身佔多少空間」，不是暫存檔。
              */
+            override suspend fun hdUsageBytes(): Long = cacheRepo.hdBytesTotal()
+            override suspend fun hdBackgroundStatus(): HdBackgroundStatus = hdBackground.status()
             override suspend fun storageUsageBytes(): Long = withContext(Dispatchers.IO) {
                 val thumbsBytes = File(appContext.filesDir, "thumbs").walkTopDown()
                     .filter { it.isFile }.sumOf { it.length() }

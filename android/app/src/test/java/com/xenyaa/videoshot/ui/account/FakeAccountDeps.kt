@@ -36,6 +36,8 @@ open class FakeAccountDeps : AccountDeps {
     override suspend fun mergeTag(fromId: Long, toId: Long) = Unit
 
     override suspend fun storageUsageBytes(): Long = 0L
+    override suspend fun hdUsageBytes(): Long = 0L
+    override suspend fun hdBackgroundStatus(): com.xenyaa.videoshot.hd.HdBackgroundStatus = com.xenyaa.videoshot.hd.HdBackgroundStatus.Running
 
     override val thumbColumns = MutableStateFlow(4)
     override suspend fun setThumbColumns(value: Int) { thumbColumns.value = value }

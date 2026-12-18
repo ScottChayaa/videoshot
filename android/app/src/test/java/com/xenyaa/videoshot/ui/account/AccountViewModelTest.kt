@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.ui.account
 
+import com.xenyaa.videoshot.hd.HdBackgroundStatus
 import android.app.Activity
 import android.content.Intent
 import androidx.compose.ui.graphics.ImageBitmap
@@ -102,6 +103,8 @@ class AccountViewModelTest {
         }
 
         override suspend fun storageUsageBytes(): Long = 12_345_678L
+        override suspend fun hdUsageBytes(): Long = 64_000L
+        override suspend fun hdBackgroundStatus(): HdBackgroundStatus = HdBackgroundStatus.DailyLimit
 
         val thumbColumnsFlow = MutableStateFlow(4)
         override val thumbColumns: Flow<Int> get() = thumbColumnsFlow
@@ -182,6 +185,8 @@ class AccountViewModelTest {
         assertEquals(AccountStats(3, 1, 2), state.stats)
         assertEquals(2, state.tags.size)
         assertEquals(12_345_678L, state.storageUsageBytes)
+        assertEquals(64_000L, state.hdUsageBytes)
+        assertEquals(HdBackgroundStatus.DailyLimit, state.hdStatus)
         assertTrue(!state.loading)
     }
 

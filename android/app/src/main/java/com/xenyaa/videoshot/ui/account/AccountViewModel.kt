@@ -77,9 +77,12 @@ class AccountViewModel(
             val tags = deps.tags()
             val places = deps.places()
             val usage = deps.storageUsageBytes()
+            val hdUsage = deps.hdUsageBytes()
+            val hdStatus = deps.hdBackgroundStatus()
             val backfill = deps.backfillProgress()
             _state.value = _state.value.copy(
                 stats = stats, tags = tags, places = places, storageUsageBytes = usage,
+                hdUsageBytes = hdUsage, hdStatus = hdStatus,
                 backfillProgress = backfill, loading = false, error = null,
             )
         }
@@ -136,7 +139,8 @@ class AccountViewModel(
             try {
                 // 先等結果再以當下狀態更新——理由見 PlayViewModel.loadPlayerInfo
                 val progress = deps.backfillProgress()
-                _state.update { it.copy(backfillProgress = progress) }
+                val hdStatus = deps.hdBackgroundStatus()
+                _state.update { it.copy(backfillProgress = progress, hdStatus = hdStatus) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

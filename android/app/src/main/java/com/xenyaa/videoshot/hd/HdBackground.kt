@@ -17,6 +17,17 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
+/** 背景補圖現在能不能做（帳號頁的縮圖用量頁顯示） */
+sealed interface HdBackgroundStatus {
+    data object Running : HdBackgroundStatus
+
+    /** 被擋或分不出原因，冷卻到 [untilSec] */
+    data class Paused(val untilSec: Long) : HdBackgroundStatus
+
+    /** 今天開的影片到上限了 */
+    data object DailyLimit : HdBackgroundStatus
+}
+
 /**
  * 背景補圖挑下一支影片（規格第七節「事先預取最新的照片」「背景補圖的節奏與停下」）：
  * 第 2 級是 Lightbox 停下那張的前後幾張，第 3 級是預取。
@@ -90,6 +101,16 @@ class HdBackground(
             val video = prefetchVideo() ?: return null
             val shots = noneOf(library.shotsOfVideo(video))
             return if (shots.isEmpty()) null else start(shots)
+        }
+    }
+
+    suspend fun status(): HdBackgroundStatus {
+        val now = nowSec()
+        val until = cooldown.until()
+        return when {
+            until > now -> HdBackgroundStatus.Paused(until)
+            daily.today(dayOf(now)) >= HD_DAILY_VIDEO_LIMIT -> HdBackgroundStatus.DailyLimit
+            else -> HdBackgroundStatus.Running
         }
     }
 

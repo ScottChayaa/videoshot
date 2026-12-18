@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.ui.account
 
+import com.xenyaa.videoshot.hd.HdBackgroundStatus
 import androidx.compose.ui.graphics.ImageBitmap
 import com.xenyaa.videoshot.backfill.BackfillProgress
 import com.xenyaa.videoshot.backup.LinkedGoogleAccount
@@ -30,6 +31,8 @@ data class AccountState(
     val filterStrength: FilterStrength = FilterStrength.MEDIUM,
     val geminiKeySet: Boolean = false,
     val storageUsageBytes: Long = 0L,
+    val hdUsageBytes: Long = 0L,
+    val hdStatus: HdBackgroundStatus = HdBackgroundStatus.Running,
     /** 縮圖牆手機寬度每列張數；首頁、查詢結果、資料夾內容都讀這一格（`AppRoot`）。 */
     val thumbColumns: Int = DEFAULT_THUMB_COLUMNS,
     val backfillProgress: BackfillProgress = BackfillProgress(0, 0, 0),

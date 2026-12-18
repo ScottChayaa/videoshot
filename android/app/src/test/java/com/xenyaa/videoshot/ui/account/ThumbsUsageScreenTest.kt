@@ -9,6 +9,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.xenyaa.videoshot.backfill.BackfillProgress
+import com.xenyaa.videoshot.core.format.formatBytes
+import com.xenyaa.videoshot.hd.HdBackgroundStatus
+import java.time.LocalDateTime
+import java.time.ZoneId
 import com.xenyaa.videoshot.ui.theme.VideoshotTheme
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -142,25 +146,6 @@ class ThumbsUsageScreenTest {
     }
 
     @Test
-    fun 用量一列顯示已使用與數值() {
-        compose.setContent {
-            VideoshotTheme {
-                ThumbsUsageScreen(
-                    usageBytes = 1536,
-                    thumbColumns = 4,
-                    onSelectThumbColumns = {},
-                    backfillProgress = BackfillProgress(done = 10, total = 10, lostCount = 0),
-                    backfillActionError = null,
-                    onBack = {}, onRetryLost = {}, onDeleteLost = {},
-                )
-            }
-        }
-        compose.onNodeWithText("已使用").assertIsDisplayed()
-        compose.onNodeWithText("1.5 KB").assertIsDisplayed()
-        compose.onNodeWithText("已收藏的縮圖沒有容量上限；這裡只顯示目前佔用的空間。").assertIsDisplayed()
-    }
-
-    @Test
     fun 回填中顯示細進度條() {
         compose.setContent {
             VideoshotTheme {
@@ -212,5 +197,54 @@ class ThumbsUsageScreenTest {
         compose.onNodeWithText("稍後重試").assertIsDisplayed()
         compose.onNodeWithText("刪除這些收藏").assertIsDisplayed()
         compose.onNodeWithText("排程失敗").assertIsDisplayed()
+    }
+
+    private fun usage(hdUsageBytes: Long = 0L, hdStatus: HdBackgroundStatus = HdBackgroundStatus.Running) {
+        compose.setContent {
+            VideoshotTheme {
+                ThumbsUsageScreen(
+                    usageBytes = 1024,
+                    hdUsageBytes = hdUsageBytes,
+                    hdStatus = hdStatus,
+                    thumbColumns = 4,
+                    onSelectThumbColumns = {},
+                    backfillProgress = BackfillProgress(done = 0, total = 0, lostCount = 0),
+                    backfillActionError = null,
+                    onBack = {},
+                    onRetryLost = {},
+                    onDeleteLost = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun 用量分小圖與720p兩行() {
+        usage(hdUsageBytes = 5L * 1024 * 1024)
+        compose.onNodeWithText("小圖").assertIsDisplayed()
+        compose.onNodeWithText(formatBytes(1024)).assertIsDisplayed()
+        compose.onNodeWithText("720p 大圖").assertIsDisplayed()
+        compose.onNodeWithText(formatBytes(5L * 1024 * 1024)).assertIsDisplayed()
+        compose.onNodeWithText("小圖沒有容量上限；720p 大圖最多 2 GB，超過時刪最久沒看過的").assertIsDisplayed()
+    }
+
+    @Test
+    fun 冷卻中顯示背景補圖已暫停與時間() {
+        val until = LocalDateTime.of(2026, 12, 15, 18, 30).atZone(ZoneId.systemDefault()).toEpochSecond()
+        usage(hdStatus = HdBackgroundStatus.Paused(until))
+        compose.onNodeWithText("背景補圖已暫停：YouTube 暫時限制連線（12/15 18:30）").assertIsDisplayed()
+    }
+
+    @Test
+    fun 今天到上限顯示() {
+        usage(hdStatus = HdBackgroundStatus.DailyLimit)
+        compose.onNodeWithText("今天的背景補圖已達上限").assertIsDisplayed()
+    }
+
+    @Test
+    fun 正常時兩行都不出現() {
+        usage()
+        compose.onNodeWithText("背景補圖已暫停", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("今天的背景補圖已達上限").assertDoesNotExist()
     }
 }

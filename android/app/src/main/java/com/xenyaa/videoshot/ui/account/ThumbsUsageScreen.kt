@@ -1,5 +1,9 @@
 package com.xenyaa.videoshot.ui.account
 
+import com.xenyaa.videoshot.hd.HdBackgroundStatus
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +60,9 @@ fun ThumbsUsageScreen(
     onRetryLost: () -> Unit,
     onDeleteLost: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 720p 大圖的用量（規格第七節「容量與存放」） */
+    hdUsageBytes: Long = 0L,
+    hdStatus: HdBackgroundStatus = HdBackgroundStatus.Running,
 ) {
     var confirmingDelete by remember { mutableStateOf(false) }
 
@@ -79,18 +86,18 @@ fun ThumbsUsageScreen(
             VsSettingNote("套用到照片、相簿內容。張數越多縮圖越小；平板會依寬度自動多 2～3 欄。")
 
             VsSettingGroup(title = "儲存用量") {
-                Row(
-                    Modifier.fillMaxWidth()
-                        .defaultMinSize(minHeight = AppTheme.spacing.tap)
-                        .padding(horizontal = AppTheme.spacing.s4, vertical = AppTheme.spacing.s3),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s3),
-                ) {
-                    Text("已使用", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = AppTheme.colors.text)
-                    Text(formatBytes(usageBytes), style = MaterialTheme.typography.bodyMedium, color = AppTheme.colors.textDim)
-                }
+                UsageRow("小圖", usageBytes)
+                VsSettingDivider()
+                UsageRow("720p 大圖", hdUsageBytes)
             }
-            VsSettingNote("已收藏的縮圖沒有容量上限；這裡只顯示目前佔用的空間。")
+            VsSettingNote("小圖沒有容量上限；720p 大圖最多 2 GB，超過時刪最久沒看過的")
+
+            // ⏳ 文案草稿：整合測試時給 scott 看實際畫面再定（規格第七節「被擋住時的說明」）
+            when (hdStatus) {
+                is HdBackgroundStatus.Paused -> VsSettingNote("背景補圖已暫停：YouTube 暫時限制連線（${formatUntil(hdStatus.untilSec)}）")
+                HdBackgroundStatus.DailyLimit -> VsSettingNote("今天的背景補圖已達上限")
+                HdBackgroundStatus.Running -> Unit
+            }
 
             // 條件是「還有沒做完的」，不是「total > 0」——`BackfillProgress.total` 是最新那幾張裡
             // 有圖＋還在等的，都補好時 total == done，用 total > 0 當條件會讓「縮圖回填中 N / N」永遠掛著
@@ -148,6 +155,24 @@ fun ThumbsUsageScreen(
         )
     }
 }
+
+@Composable
+private fun UsageRow(label: String, bytes: Long) {
+    Row(
+        Modifier.fillMaxWidth()
+            .defaultMinSize(minHeight = AppTheme.spacing.tap)
+            .padding(horizontal = AppTheme.spacing.s4, vertical = AppTheme.spacing.s3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s3),
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = AppTheme.colors.text)
+        Text(formatBytes(bytes), style = MaterialTheme.typography.bodyMedium, color = AppTheme.colors.textDim)
+    }
+}
+
+/** 冷卻到幾點，手機時區，例如 `12/15 18:30` */
+private fun formatUntil(sec: Long): String =
+    Instant.ofEpochSecond(sec).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M/d HH:mm"))
 
 /**
  * 細進度條(原型回填進度):4dp 高、`accentWeak` 軌道、`accent` 進度、全圓角。

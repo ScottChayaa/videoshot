@@ -257,4 +257,14 @@ class HdBackgroundTest {
         e.bg.report(b, HdOutcome.WRITTEN)
         assertEquals(1, e.cooldown.resets)
     }
+
+    @Test
+    fun 背景補圖的狀態() = runTest {
+        val e = Env(this)
+        assertEquals(HdBackgroundStatus.Running, e.bg.status())
+        e.daily.counts["2026-12-18"] = 100
+        assertEquals(HdBackgroundStatus.DailyLimit, e.bg.status())
+        e.cooldown.until = start + 600
+        assertEquals(HdBackgroundStatus.Paused(start + 600), e.bg.status())
+    }
 }

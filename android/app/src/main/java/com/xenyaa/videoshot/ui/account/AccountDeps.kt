@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.ui.account
 
+import com.xenyaa.videoshot.hd.HdBackgroundStatus
 import android.app.Activity
 import android.content.Intent
 import androidx.compose.ui.graphics.ImageBitmap
@@ -44,6 +45,12 @@ interface AccountDeps {
 
     /** `thumbs/` 目錄 ＋ `library.db` 的位元組數（規格附錄 A-8：只顯示用量，不設上限）。 */
     suspend fun storageUsageBytes(): Long
+
+    /** 720p 大圖的位元組數（上限 2 GB，規格第七節「容量與存放」） */
+    suspend fun hdUsageBytes(): Long
+
+    /** 背景補圖停了沒、為什麼停 */
+    suspend fun hdBackgroundStatus(): HdBackgroundStatus
 
     val linkedAccount: Flow<LinkedGoogleAccount?>
     /** 前景才能呼叫（會跳出系統畫面）。回傳值只是通知呼叫端「需不需要再跳一個 IntentSender」——

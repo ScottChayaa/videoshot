@@ -1221,6 +1221,8 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                                 }
                                 ThumbsUsageScreen(
                                     usageBytes = accountState.storageUsageBytes,
+                                    hdUsageBytes = accountState.hdUsageBytes,
+                                    hdStatus = accountState.hdStatus,
                                     thumbColumns = accountState.thumbColumns,
                                     onSelectThumbColumns = accountVm::setThumbColumns,
                                     backfillProgress = accountState.backfillProgress,
