@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.focus.onFocusChanged
@@ -32,13 +31,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -52,18 +46,13 @@ enum class ChipSize { Regular, Mini }
 internal const val UNSELECTED_FILL_ALPHA = 0.04f
 
 /**
- * 一般尺寸小膠囊的寬度組成：左右內距＋圖示＋圖示與文字的間距＋文字。篩選抽屜分頁要在畫之前先算出
- * 每顆多寬（[regularWidthPx]），所以這幾個數字只寫在這裡，小膠囊本身也讀它們。
+ * 一般尺寸小膠囊的寬度組成：左右內距＋圖示＋圖示與文字的間距＋文字。
  * 左右內距 8（2026-10-09 scott 要求再緊一點，原本 10；迷你從 8 改 6）。
  */
 object TagChipMetrics {
     val PadRegular = 8.dp
     val IconRegular = 14.dp
     val IconGap = 4.dp
-
-    /** 一般尺寸、不帶張數的小膠囊寬度（px）。 */
-    fun regularWidthPx(textWidthPx: Int, density: Float): Int =
-        textWidthPx + ((PadRegular * 2 + IconRegular + IconGap).value * density).let { kotlin.math.ceil(it).toInt() }
 }
 
 /**
@@ -86,7 +75,6 @@ fun VsTagChip(
     isToggle: Boolean = false,
     count: Int? = null,
     size: ChipSize = ChipSize.Regular,
-    textLayout: TextLayoutResult? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val regular = size == ChipSize.Regular
@@ -138,16 +126,7 @@ fun VsTagChip(
         Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TagChipMetrics.IconGap)) {
             // 圖示直接畫向量圖，不經 Icon（少一層語意與版面節點；本來就不唸）
             Box(Modifier.size(iconSize).paint(rememberVectorPainter(kind.icon), colorFilter = ColorFilter.tint(iconTint)))
-            if (textLayout != null && count == null) {
-                // 呼叫端已經量過這段文字（篩選抽屜分頁時量的），直接畫，不再排版一次；文字語意照樣補上
-                val density = LocalDensity.current
-                Box(
-                    Modifier
-                        .size(with(density) { textLayout.size.width.toDp() }, with(density) { textLayout.size.height.toDp() })
-                        .semantics { text = AnnotatedString(name) }
-                        .drawBehind { drawText(textLayout, color = ink) },
-                )
-            } else if (count == null) {
+            if (count == null) {
                 Text(name, style = textStyle, color = ink)
             } else {
                 Text(

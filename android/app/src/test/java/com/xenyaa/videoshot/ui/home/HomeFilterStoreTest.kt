@@ -1,6 +1,5 @@
 package com.xenyaa.videoshot.ui.home
 
-import com.xenyaa.videoshot.ui.common.paginateChips
 import com.xenyaa.videoshot.data.repo.model.FilterOption
 import com.xenyaa.videoshot.data.repo.model.MonthFacet
 import org.junit.Assert.assertEquals
@@ -68,40 +67,6 @@ class HomeFilterStoreTest {
         val options = listOf(place("礁溪"), place("宜蘭"))
         assertEquals(listOf("礁溪"), FilterLists.visible(options, true, draft(query = mapOf(true to " 礁 ", false to ""))).map { it.name })
         assertEquals(2, FilterLists.visible(options, true, draft(query = mapOf(true to "   ", false to ""))).size)
-    }
-
-    // ---- 分頁 ----
-
-    @Test
-    fun 依寬度排列_排不下就換列() {
-        // 寬 100、間距 10：30+10+30+10+30=110 放不下第三顆
-        val pages = paginateChips(listOf(30, 30, 30, 30), maxWidth = 100, gap = 10, rowsPerPage = 4)
-        assertEquals(listOf(listOf(listOf(0, 1), listOf(2, 3))), pages)
-    }
-
-    @Test
-    fun 剛好塞滿一列不換列() {
-        val pages = paginateChips(listOf(30, 30, 20), maxWidth = 100, gap = 10, rowsPerPage = 4)
-        assertEquals(listOf(listOf(listOf(0, 1, 2))), pages)
-    }
-
-    @Test
-    fun 每頁最多幾列_多的換頁() {
-        val pages = paginateChips(List(9) { 80 }, maxWidth = 100, gap = 10, rowsPerPage = 4)
-        assertEquals(3, pages.size)
-        assertEquals(listOf(4, 4, 1), pages.map { it.size })
-        assertEquals(listOf(8), pages.last().single())
-    }
-
-    @Test
-    fun 比整列還寬的自己佔一列() {
-        val pages = paginateChips(listOf(30, 150, 30), maxWidth = 100, gap = 10, rowsPerPage = 4)
-        assertEquals(listOf(listOf(listOf(0), listOf(1), listOf(2))), pages)
-    }
-
-    @Test
-    fun 沒有東西時沒有頁() {
-        assertEquals(emptyList<List<List<Int>>>(), paginateChips(emptyList(), 100, 10, 4))
     }
 
     @Test

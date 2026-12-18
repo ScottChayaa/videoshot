@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.semantics
 import com.xenyaa.videoshot.ui.common.ButtonVariant
 import com.xenyaa.videoshot.ui.common.ChipKind
 import com.xenyaa.videoshot.ui.common.ChipSize
-import com.xenyaa.videoshot.ui.common.VsChipSkeleton
 import com.xenyaa.videoshot.ui.common.VsCreateOptionRow
 import com.xenyaa.videoshot.ui.common.VsOptionRow
 import com.xenyaa.videoshot.ui.common.VsPickerSearchBox
@@ -177,8 +176,6 @@ private fun ChipSection() = Section("標籤小膠囊") {
         VsTagChip("加勒比海", ChipKind.PLACE, size = ChipSize.Mini, selected = miniPicked, isToggle = true, onClick = { miniPicked = !miniPicked })
         VsTagChip("夜潛", ChipKind.TAG, size = ChipSize.Mini, onClick = {})
     }
-    // 骨架屏（資料還沒畫上去之前，例如首頁篩選抽屜剛打開、候選讀取中）
-    VsChipSkeleton(6)
     // 任意形狀的骨架屏（取圖精靈續做時的縮圖牆、抽屜）：區域裡排灰塊，亮光整區掃過
     VsSkeletonArea(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2)) {
