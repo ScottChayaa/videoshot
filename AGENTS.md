@@ -165,7 +165,7 @@ pnpm compare [--seed] [--only 首頁,查詢]   # 原型與實機對照截圖（�
 - **DB 裡不存檔案路徑**：縮圖以邏輯識別碼 `{videoId}/L{level}/{frameIndex}` 定位，`library.db` 的 schema 是跨平台資料格式（規格第四節「跨平台的資料契約」）。
 - **重運算（裁切、dHash）放背景執行緒**（`Dispatchers.Default`），不卡 UI 執行緒。純邏輯放 `:core`（不依賴 Android SDK）。
 - **非同步讀取回來先算結果，再 `_state.update { it.copy(…) }`**，不要把 suspend 呼叫寫在 `.copy(…)` 的參數裡（原因見問答 [非同步讀取寫回畫面狀態要注意什麼？](docs/問答/非同步讀取寫回狀態.md)）。
-- **抽屜或頁面打開時一次要畫很多東西（覺得「頓一下」），照首頁篩選抽屜的做法優化**（2026-10-09，scott 實際操作後認可，範本是 `FilterSheet.kt`）：
+- **抽屜或頁面打開時一次要畫很多東西（覺得「頓一下」），照舊版首頁篩選抽屜的做法優化**（2026-10-09，scott 實際操作後認可；範本是 2026-12-18 改成清單前的 `FilterSheet.kt`，`git show d71aece:android/app/src/main/java/com/xenyaa/videoshot/ui/home/FilterSheet.kt`；清單能用 `LazyColumn` 就先用，只畫看得到的就不必分幀）：
   1. **先量再改**：用效能量測版＋完整編譯＋`atrace`（見「指令」）看每一幀，先確認慢的是畫面還是資料（篩選抽屜的資料庫查詢只要 5～9ms，加快取沒用）。
   2. **第一幀只畫外框＋骨架屏**（`VsChipSkeleton` 這類，形狀跟真內容一樣），讓抽屜／頁面立刻開始動。
   3. **之後一幀多畫一小塊**（一列、一區）：`LaunchedEffect` 裡 `withFrameNanos {}` 一次加一列，區塊高度一開始就是最終高度、版面不跳；

@@ -110,7 +110,7 @@ fun FoldersScreen(
             // 多選中頂欄換成「已選 N 本」＋左邊【✕】；搜尋框與按鈕收起來，但搜尋字留著（離開多選後回到搜尋）
             VsTopBar("已選 ${state.selection.size} 本", nav = TopBarNav.Close(onClearSelection, "取消選取"), divider = false)
         } else if (state.searching) {
-            // 點〔搜尋〕整條頂欄換成搜尋框（同首頁篩選抽屜的搜尋框）；【取消】與系統返回鍵都清掉搜尋字並收回
+            // 點〔搜尋〕整條頂欄換成搜尋框；【取消】與系統返回鍵都清掉搜尋字並收回
             BackHandler { onSearching(false) }
             VsSearchTopBar(
                 query = state.query,
