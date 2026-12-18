@@ -19,6 +19,10 @@ class FakeLightboxHd : LightboxHd {
     /** 【截圖】等它才回 */
     var shot: CompletableDeferred<ByteArray?> = CompletableDeferred()
     override val written = MutableSharedFlow<Long>(extraBufferCapacity = 8)
+    override val blocked = MutableSharedFlow<Long>(extraBufferCapacity = 8)
+    private var noticeTaken = false
+
+    override fun takeBlockedNotice(): Boolean = !noticeTaken.also { noticeTaken = true }
 
     override fun peek(shotId: Long): ImageBitmap? = memory[shotId]
 

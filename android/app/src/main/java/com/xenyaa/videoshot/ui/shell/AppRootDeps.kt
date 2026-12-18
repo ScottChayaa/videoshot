@@ -1,6 +1,7 @@
 package com.xenyaa.videoshot.ui.shell
 
 import com.xenyaa.videoshot.ui.lightbox.LightboxHd
+import com.xenyaa.videoshot.backfill.YoutubeCooldown
 import androidx.compose.ui.graphics.ImageBitmap
 import com.xenyaa.videoshot.backup.RemoteBackup
 import com.xenyaa.videoshot.backup.RestoreResult
@@ -95,4 +96,7 @@ interface AppRootDeps {
      * Lightbox 的 720p 大圖與【截圖】（規格第七節）。預設沒有：只有 `AppContainer` 握著藏起來的播放器與截圖工作
      */
     val lightboxHd: LightboxHd? get() = null
+
+    /** 被 YouTube 擋住時的冷卻（說明抽屜要寫下次重試時間）。預設沒有 */
+    val youtubeCooldown: YoutubeCooldown? get() = null
 }

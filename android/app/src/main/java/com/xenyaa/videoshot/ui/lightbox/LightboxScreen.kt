@@ -136,6 +136,12 @@ interface LightboxHd {
     /** 寫好 720p 的照片編號 */
     val written: Flow<Long>
 
+    /** 正在看的那張被 YouTube 擋住的照片編號 */
+    val blocked: Flow<Long>
+
+    /** 被擋的提示這次開 app 第一次問回 true，之後都回 false */
+    fun takeBlockedNotice(): Boolean
+
     /** 原片播放、剪輯、取圖開著時暫停截圖工作 */
     fun setPaused(paused: Boolean)
 
@@ -180,6 +186,7 @@ fun LightboxScreen(
     tagsRefreshKey: Int = 0,
     /** 720p 大圖；null＝只看小圖，【截圖】一律截不到 */
     hd: LightboxHd? = null,
+    onHdBlocked: () -> Unit = {},
     /** 【截圖】在這裡等結果：要比 Lightbox 活得久，關掉了也要存完（AppRoot 給自己的 scope） */
     captureScope: CoroutineScope = rememberCoroutineScope(),
 ) {
@@ -230,6 +237,11 @@ fun LightboxScreen(
                 loader.evict(id)
                 if (id == currentShot.id && hd.image(currentShot) != null) hdTick++
             }
+        }
+        // 正在看的那張被 YouTube 擋住：這次開 app 只跳一次提示條（規格第六節「大圖」第 4 點）。
+        // 先比編號再拿旗標，滑走的那張被擋不會用掉這一次
+        LaunchedEffect(hd) {
+            hd.blocked.collect { id -> if (id == currentShot.id && hd.takeBlockedNotice()) onHdBlocked() }
         }
         DisposableEffect(hd) {
             onDispose {

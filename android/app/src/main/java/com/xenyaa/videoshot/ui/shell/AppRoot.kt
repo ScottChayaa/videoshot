@@ -31,7 +31,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +71,7 @@ import com.xenyaa.videoshot.ui.account.AccountViewModel
 import com.xenyaa.videoshot.ui.account.BackupScreen
 import com.xenyaa.videoshot.ui.account.CaptureSettingScreen
 import com.xenyaa.videoshot.ui.account.GeminiKeyScreen
+import com.xenyaa.videoshot.ui.account.HdBlockedHelpSheet
 import com.xenyaa.videoshot.ui.account.RestoreScreen
 import com.xenyaa.videoshot.ui.account.RestoreViewModel
 import com.xenyaa.videoshot.ui.account.PlaceManagementScreen
@@ -483,6 +486,8 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
     // 【加入分類】同樣掛在外層。勾選要即時反映，所以把「這張圖在哪些資料夾」放進自己的狀態，
     // 寫完就更新——AddToFolderSheet 本身不碰 repo（見它的 KDoc）
     var addingTo by remember { mutableStateOf<ShotRow?>(null) }
+    // Lightbox 被擋提示條按【說明】：停到幾點；null＝沒開
+    var hdHelpUntil by remember { mutableStateOf<Long?>(null) }
     var checkedFolders by remember { mutableStateOf(emptySet<Long>()) }
     var folderTree by remember { mutableStateOf(emptyList<FolderNode>()) }
 
@@ -599,6 +604,18 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                 tagsOf = { shot -> container.libraryRepo.tagsOfShot(shot.id) },
                 tagsRefreshKey = shotEdits,
                 hd = container.lightboxHd,
+                // ⏳ 文案與停多久是草稿（規格第六節「大圖」第 4 點），給 scott 看實際畫面定稿
+                onHdBlocked = {
+                    scope.launch {
+                        val result = snackbarHostState.showSnackbar(
+                            "YouTube 暫時限制連線，清楚的大圖稍後再補",
+                            actionLabel = "說明",
+                            withDismissAction = true,
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) hdHelpUntil = container.youtubeCooldown?.until() ?: 0L
+                    }
+                },
                 captureScope = scope,
                 // 把目前這一張寫回導覽堆疊：轉螢幕或被系統回收重建之後，回來還在同一張。
                 //
@@ -671,6 +688,7 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                 snackbarHostState,
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = LightboxActionRowHeight),
             )
+            hdHelpUntil?.let { until -> HdBlockedHelpSheet(until, System.currentTimeMillis() / 1000) { hdHelpUntil = null } }
 
             // 【加入分類】：勾一下寫一次（本階段決定 3）。這張 sheet 不碰 repo（見它的 KDoc），
             // 接線是呼叫端的事——先更新畫面再寫 DB，寫失敗就把勾勾改回去並 snackbar 提示，

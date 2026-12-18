@@ -52,6 +52,8 @@ class LightboxHdTest {
 
     private val shots = listOf(shot(1), shot(2))
 
+    private var blockedNotices = 0
+
     private fun show(hd: FakeLightboxHd, items: List<ShotRow> = shots, startIndex: Int = 0) {
         compose.setContent {
             VideoshotTheme {
@@ -65,10 +67,34 @@ class LightboxHdTest {
                     onIndexChange = {},
                     actions = LightboxActions(),
                     hd = hd,
+                    onHdBlocked = { blockedNotices++ },
                 )
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun 正在看的那張被擋跳一次提示() {
+        val hd = FakeLightboxHd()
+        show(hd)
+        hd.blocked.tryEmit(1)
+        compose.waitForIdle()
+        hd.blocked.tryEmit(1)
+        compose.waitForIdle()
+        assertEquals(1, blockedNotices)
+    }
+
+    @Test
+    fun 被擋的是滑走的那張不跳也不用掉() {
+        val hd = FakeLightboxHd()
+        show(hd)
+        hd.blocked.tryEmit(2)
+        compose.waitForIdle()
+        assertEquals(0, blockedNotices)
+        hd.blocked.tryEmit(1)
+        compose.waitForIdle()
+        assertEquals(1, blockedNotices)
     }
 
     @Test

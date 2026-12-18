@@ -51,6 +51,7 @@ import com.xenyaa.videoshot.backup.LinkedGoogleAccount
 import com.xenyaa.videoshot.backup.RemoteBackup
 import com.xenyaa.videoshot.backup.RestoreManager
 import com.xenyaa.videoshot.backup.RestoreResult
+import com.xenyaa.videoshot.backfill.YoutubeCooldown
 import com.xenyaa.videoshot.backfill.BackfillManager
 import com.xenyaa.videoshot.backfill.BackfillPriority
 import com.xenyaa.videoshot.backfill.scheduleBackfill
@@ -208,6 +209,8 @@ class AppContainer(context: Context) : AppRootDeps {
         }
     }
 
+    override val youtubeCooldown: YoutubeCooldown get() = settings
+
     override val lightboxHd: LightboxHd by lazy {
         object : LightboxHd {
             override fun peek(shotId: Long) = hdLoader.peek(shotId)
@@ -217,6 +220,8 @@ class AppContainer(context: Context) : AppRootDeps {
             override fun neighbors(shots: List<ShotRow>) = hdBackground.neighbors(shots)
             override suspend fun screenshot(shot: ShotRow) = hdCapture.screenshot(shot)
             override val written: Flow<Long> = hdCapture.written
+            override val blocked: Flow<Long> = hdCapture.blocked
+            override fun takeBlockedNotice() = hdCapture.takeBlockedNotice()
             override fun setPaused(paused: Boolean) = hdCapture.setPaused(paused)
             override fun evict(shotId: Long) = hdLoader.evict(shotId)
         }
