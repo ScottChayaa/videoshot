@@ -56,6 +56,22 @@ class LibraryRepoFeedTest {
     }
 
     @Test
+    fun shotsCreatedSince只回之後入庫的_新的在前() = runTest {
+        db.videoDao().upsert(VideoEntity("v1", "t", "c", "2026-01-01T00:00:00Z", 600, "public", null, 1L))
+        val ids = listOf(100L, 200L, 300L).map { created ->
+            db.shotDao().insert(
+                ShotEntity(
+                    id = 0, videoId = "v1", atSec = created.toDouble(), source = "storyboard",
+                    frameIndex = created.toInt(), sbLevel = 3, eventDate = "2026-01-01", placeId = null,
+                    description = null, aiTranscript = null, aiVisualDesc = null, aiRaw = null,
+                    createdAt = created,
+                )
+            )
+        }
+        assertEquals(listOf(ids[2], ids[1]), repo.shotsCreatedSince(200L).map { it.id })
+    }
+
+    @Test
     fun 沒有篩選時整條時間軸都在() = runTest {
         seed("v1", "2026-04-01", 1)
         seed("v2", "2026-01-15", 1)

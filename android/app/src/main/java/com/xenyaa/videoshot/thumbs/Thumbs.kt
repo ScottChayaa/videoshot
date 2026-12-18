@@ -67,6 +67,12 @@ interface HdThumbs {
     /** 還原用：720p 以照片編號命名，還原較舊的備份時會對到別張照片，整個刪掉 */
     suspend fun clearHd()
 
+    /** 刪掉寫到一半被打斷留下的暫存檔（`*.tmp`） */
+    suspend fun clearHdTemp()
+
+    /** 檔案在就把修改時間改成 [atSec]（epoch 秒）；不在不建 */
+    suspend fun touchHd(videoId: String, shotId: Long, atSec: Long)
+
     /** 照片自己的小圖：手動補圖 `S{id}`，一般照片 `L{level}/{frame}`；欄位缺了回 null */
     fun ownFileOf(shot: ShotRow): File?
 

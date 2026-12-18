@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.data.cache.dao
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -69,7 +70,20 @@ interface ThumbStateDao {
 
     @Query("UPDATE thumb_state SET hd_state = 'none' WHERE video_id = :videoId AND hd_state = 'unplayable'")
     suspend fun hdUnplayableToNone(videoId: String)
+
+    @Query("SELECT shot_id, video_id, hd_seen_at, hd_bytes FROM thumb_state WHERE hd_state = 'ok'")
+    suspend fun hdOkRows(): List<HdOkProjection>
+
+    @Query("SELECT COALESCE(SUM(hd_bytes), 0) FROM thumb_state WHERE hd_state = 'ok'")
+    suspend fun hdBytesTotal(): Long
 }
+
+data class HdOkProjection(
+    @ColumnInfo(name = "shot_id") val shotId: Long,
+    @ColumnInfo(name = "video_id") val videoId: String,
+    @ColumnInfo(name = "hd_seen_at") val seenAt: Long?,
+    @ColumnInfo(name = "hd_bytes") val bytes: Long,
+)
 
 @Dao
 interface DraftDao {

@@ -35,6 +35,9 @@ interface LibraryRepo {
     suspend fun homeFeed(after: ShotCursor?, limit: Int, upToMonth: String? = null): Page<ShotRow>
     suspend fun monthCounts(): List<MonthCount>
     suspend fun shotsOfVideo(videoId: String): List<ShotRow>
+
+    /** `created_at >= sinceSec` 的照片，新入庫的在前（720p 背景預取：新照片排第一） */
+    suspend fun shotsCreatedSince(sinceSec: Long): List<ShotRow>
     suspend fun shotById(id: Long): ShotRow?
 
     /** 這支影片的列——原片播放的標題（不存在回 null）。 */

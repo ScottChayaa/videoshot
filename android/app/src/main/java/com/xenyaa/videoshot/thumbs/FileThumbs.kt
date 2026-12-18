@@ -88,6 +88,16 @@ class FileThumbs(
         Unit
     }
 
+    override suspend fun clearHdTemp(): Unit = withContext(io) {
+        hdRoot.walkTopDown().filter { it.isFile && it.name.endsWith(".tmp") }.forEach { it.delete() }
+    }
+
+    override suspend fun touchHd(videoId: String, shotId: Long, atSec: Long): Unit = withContext(io) {
+        val f = hdFileOf(videoId, shotId)
+        if (f.exists()) f.setLastModified(atSec * 1000)
+        Unit
+    }
+
     override fun ownFileOf(shot: ShotRow): File? = when {
         shot.source == "manual" -> manualFileOf(shot.videoId, shot.id)
         shot.sbLevel != null && shot.frameIndex != null -> fileOf(ThumbKey(shot.videoId, shot.sbLevel, shot.frameIndex))

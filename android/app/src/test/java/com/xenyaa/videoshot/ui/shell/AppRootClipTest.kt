@@ -225,6 +225,8 @@ class AppRootClipTest {
                 override suspend fun setHd(base: com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity, hdState: String, seenAt: Long?, bytes: Long) = Unit
                 override suspend fun touchHdSeen(shotId: Long, seenAt: Long) = Unit
                 override suspend fun hdUnplayableToNone(videoId: String) = Unit
+                override suspend fun hdOkRows() = emptyList<com.xenyaa.videoshot.core.hd.HdCacheRow>()
+                override suspend fun hdBytesTotal() = 0L
                 override suspend fun saveDraft(draft: DraftEntity) = Unit
                 override suspend fun currentDraft(): DraftEntity? = null
                 override suspend fun clearDraft() = Unit

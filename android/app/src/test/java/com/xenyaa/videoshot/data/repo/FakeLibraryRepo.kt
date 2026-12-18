@@ -31,6 +31,7 @@ open class FakeLibraryRepo : LibraryRepo {
     override suspend fun homeFeed(after: ShotCursor?, limit: Int, upToMonth: String?) = Page<ShotRow>(emptyList(), null)
     override suspend fun monthCounts(): List<MonthCount> = emptyList()
     override suspend fun shotsOfVideo(videoId: String): List<ShotRow> = emptyList()
+    override suspend fun shotsCreatedSince(sinceSec: Long): List<ShotRow> = emptyList()
     override suspend fun shotById(id: Long): ShotRow? = null
     override suspend fun videoById(videoId: String): VideoEntity? = null
     override suspend fun monthFacets(month: String): List<MonthFacet> = emptyList()

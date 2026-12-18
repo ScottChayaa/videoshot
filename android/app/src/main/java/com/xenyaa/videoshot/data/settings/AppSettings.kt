@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.first
 import java.time.ZoneId
 import com.xenyaa.videoshot.core.backfill.cooldownUntil
 import com.xenyaa.videoshot.backfill.YoutubeCooldown
+import com.xenyaa.videoshot.core.hd.HdDaily
+import com.xenyaa.videoshot.core.hd.countOn
+import com.xenyaa.videoshot.hd.HdDailyCounter
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -37,7 +40,7 @@ private const val GEMINI_KEYSTORE_ALIAS = "gemini_key_wrap"
  *
  * 實作 [ShellSettings]——`AppRoot` 只認得那個窄介面，測試才不必牽動這裡的 DataStore。
  */
-class AppSettings(context: Context) : ShellSettings, YoutubeCooldown {
+class AppSettings(context: Context) : ShellSettings, YoutubeCooldown, HdDailyCounter {
 
     private val store = context.applicationContext.dataStore
 
@@ -218,6 +221,18 @@ class AppSettings(context: Context) : ShellSettings, YoutubeCooldown {
         store.edit { it[COOLDOWN_COUNT] = 0 }
     }
 
+    override suspend fun today(today: String): Int = store.data.first().let { p ->
+        p[HD_DAILY_DAY]?.let { HdDaily(it, p[HD_DAILY_COUNT] ?: 0) }.countOn(today)
+    }
+
+    override suspend fun add(today: String) {
+        store.edit {
+            val count = it[HD_DAILY_DAY]?.let { day -> HdDaily(day, it[HD_DAILY_COUNT] ?: 0) }.countOn(today)
+            it[HD_DAILY_DAY] = today
+            it[HD_DAILY_COUNT] = count + 1
+        }
+    }
+
     /**
      * 把所有設定值清空。**只給測試用**——DataStore 是裝置上的真實檔案，
      * 儀器測試跑在同一支手機、同一個已安裝的 app 上，不會像重灌一樣自動歸零，
@@ -242,5 +257,7 @@ class AppSettings(context: Context) : ShellSettings, YoutubeCooldown {
         val RESTORE_DECISION_MADE = booleanPreferencesKey("restore_decision_made")
         val COOLDOWN_UNTIL = longPreferencesKey("youtube_cooldown_until")
         val COOLDOWN_COUNT = intPreferencesKey("youtube_cooldown_count")
+        val HD_DAILY_DAY = stringPreferencesKey("hd_daily_day")
+        val HD_DAILY_COUNT = intPreferencesKey("hd_daily_count")
     }
 }

@@ -137,6 +137,25 @@ class CacheRepoTest {
     }
 
     @Test
+    fun hdOkRows只回有720p的() = runTest {
+        val base = ThumbStateEntity(1L, "v1", 3, 0, "ok", 0, 0L, null)
+        repo.setHd(base, "ok", 40L, 7L)
+        repo.setHd(base.copy(shotId = 2L), "none", null, 0L)
+        repo.setHd(base.copy(shotId = 3L, videoId = "v2"), "skip", null, 0L)
+        assertEquals(listOf(com.xenyaa.videoshot.core.hd.HdCacheRow(1L, "v1", 40L, 7L)), repo.hdOkRows())
+    }
+
+    @Test
+    fun hdBytesTotal加總有720p的() = runTest {
+        val base = ThumbStateEntity(1L, "v1", 3, 0, "ok", 0, 0L, null)
+        assertEquals(0L, repo.hdBytesTotal())
+        repo.setHd(base, "ok", null, 100L)
+        repo.setHd(base.copy(shotId = 2L), "ok", 5L, 23L)
+        repo.setHd(base.copy(shotId = 3L), "none", null, 999L)
+        assertEquals(123L, repo.hdBytesTotal())
+    }
+
+    @Test
     fun 刪掉一支影片的縮圖狀態() = runTest {
         repo.putThumbStates(listOf(ThumbStateEntity(1L, "v1", 3, 0, "missing", 0, 0L, null)))
         repo.forgetVideoThumbs("v1")

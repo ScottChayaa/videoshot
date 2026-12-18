@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.data.repo
 
+import com.xenyaa.videoshot.core.hd.HdCacheRow
 import com.xenyaa.videoshot.core.timeline.ClipDraft
 import com.xenyaa.videoshot.data.cache.entity.DraftEntity
 import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
@@ -28,6 +29,12 @@ interface CacheRepo {
 
     /** 同一支影片截成功一張：其他記成「影片不能播」的改回「沒有」 */
     suspend fun hdUnplayableToNone(videoId: String)
+
+    /** 有 720p 的列：容量超過上限時照它挑要刪的 */
+    suspend fun hdOkRows(): List<HdCacheRow>
+
+    /** 有 720p 的列的檔案大小總和（帳號頁的用量） */
+    suspend fun hdBytesTotal(): Long
     suspend fun thumbState(shotId: Long): ThumbStateEntity?
     /** 這幾張照片的列（沒有列的不回）：回填只看候選的那幾張 */
     suspend fun thumbStates(shotIds: List<Long>): List<ThumbStateEntity>

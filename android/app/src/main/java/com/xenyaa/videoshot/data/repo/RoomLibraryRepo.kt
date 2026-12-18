@@ -211,6 +211,10 @@ class RoomLibraryRepo(
         db.shotDao().ofVideo(videoId).map { it.toRow() }
     }
 
+    override suspend fun shotsCreatedSince(sinceSec: Long): List<ShotRow> = withContext(io) {
+        db.shotDao().createdSince(sinceSec).map { it.toRow() }
+    }
+
     override suspend fun shotById(id: Long): ShotRow? = withContext(io) {
         db.shotDao().rowById(id)?.toRow()
     }

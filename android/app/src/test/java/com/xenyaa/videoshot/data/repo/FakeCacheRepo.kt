@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.data.repo
 
+import com.xenyaa.videoshot.core.hd.HdCacheRow
 import com.xenyaa.videoshot.core.timeline.ClipDraft
 import com.xenyaa.videoshot.core.timeline.EditHistory
 import com.xenyaa.videoshot.data.cache.entity.DraftEntity
@@ -52,6 +53,11 @@ open class FakeCacheRepo : CacheRepo {
     override suspend fun hdUnplayableToNone(videoId: String) {
         states.replaceAll { _, s -> if (s.videoId == videoId && s.hdState == "unplayable") s.copy(hdState = "none") else s }
     }
+
+    override suspend fun hdOkRows(): List<HdCacheRow> =
+        states.values.filter { it.hdState == "ok" }.map { HdCacheRow(it.shotId, it.videoId, it.hdSeenAt, it.hdBytes) }
+
+    override suspend fun hdBytesTotal(): Long = hdOkRows().sumOf { it.bytes }
 
     override suspend fun thumbState(shotId: Long): ThumbStateEntity? = states[shotId]
 

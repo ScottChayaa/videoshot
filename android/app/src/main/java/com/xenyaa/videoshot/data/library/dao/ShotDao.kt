@@ -167,6 +167,13 @@ interface ShotDao {
         """
     )
     suspend fun rowById(id: Long): ShotRowProjection?
+
+    @Query(
+        """
+        SELECT $SHOT_ROW_COLUMNS FROM shot s $JOIN_PLACE WHERE s.created_at >= :sinceSec ORDER BY s.created_at DESC, s.id DESC
+        """
+    )
+    suspend fun createdSince(sinceSec: Long): List<ShotRowProjection>
 }
 
 /** Room 直接映射查詢結果用；欄位名對應 SQL 的輸出欄位。 */

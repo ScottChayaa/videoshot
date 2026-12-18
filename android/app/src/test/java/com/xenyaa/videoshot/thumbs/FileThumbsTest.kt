@@ -160,4 +160,22 @@ class FileThumbsTest {
         assertFalse(hdRoot.exists())
         assertTrue(l.exists())
     }
+
+    @Test fun clearHdTemp只刪暫存檔() = runTest {
+        val t = thumbs()
+        t.writeHd("v1", 1, byteArrayOf(1))
+        val tmpFile = File(hdRoot, "v1/2.webp.tmp").apply { writeBytes(byteArrayOf(1)) }
+        t.clearHdTemp()
+        assertFalse(tmpFile.exists())
+        assertTrue(File(hdRoot, "v1/1.webp").exists())
+    }
+
+    @Test fun touchHd改修改時間_檔案不在不建() = runTest {
+        val t = thumbs()
+        t.writeHd("v1", 1, byteArrayOf(1))
+        t.touchHd("v1", 1, 1_700_000_000L)
+        assertEquals(1_700_000_000_000L, File(hdRoot, "v1/1.webp").lastModified())
+        t.touchHd("v1", 2, 1_700_000_000L)
+        assertFalse(File(hdRoot, "v1/2.webp").exists())
+    }
 }

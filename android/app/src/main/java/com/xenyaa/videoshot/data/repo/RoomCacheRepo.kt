@@ -2,6 +2,7 @@ package com.xenyaa.videoshot.data.repo
 
 import androidx.room.Transactor
 import androidx.room.useWriterConnection
+import com.xenyaa.videoshot.core.hd.HdCacheRow
 import com.xenyaa.videoshot.core.timeline.ClipDraft
 import com.xenyaa.videoshot.core.timeline.ClipDraftCodec
 import com.xenyaa.videoshot.core.timeline.EditHistory
@@ -61,6 +62,12 @@ class RoomCacheRepo(
     override suspend fun hdUnplayableToNone(videoId: String) = withContext(io) {
         db.thumbStateDao().hdUnplayableToNone(videoId)
     }
+
+    override suspend fun hdOkRows(): List<HdCacheRow> = withContext(io) {
+        db.thumbStateDao().hdOkRows().map { HdCacheRow(it.shotId, it.videoId, it.seenAt, it.bytes) }
+    }
+
+    override suspend fun hdBytesTotal(): Long = withContext(io) { db.thumbStateDao().hdBytesTotal() }
 
     override suspend fun thumbState(shotId: Long): ThumbStateEntity? =
         withContext(io) { db.thumbStateDao().byShot(shotId) }

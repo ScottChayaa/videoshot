@@ -138,6 +138,14 @@ class AppSettingsTest {
     }
 
     @Test
+    fun 每天計數換日歸零() = runBlocking {
+        settings.add("2026-12-18")
+        settings.add("2026-12-18")
+        assertEquals(2, settings.today("2026-12-18"))
+        assertEquals(0, settings.today("2026-12-19"))
+    }
+
+    @Test
     fun 覆蓋舊金鑰() = runBlocking {
         settings.setGeminiKey("first")
         settings.setGeminiKey("second")
