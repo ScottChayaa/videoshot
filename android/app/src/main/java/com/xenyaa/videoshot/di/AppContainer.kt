@@ -166,6 +166,7 @@ class AppContainer(context: Context) : AppRootDeps {
             shotExists = { libraryRepo.shotById(it) != null },
             nowSec = { System.currentTimeMillis() / 1000 },
             background = hdBackground,
+            cooldown = settings,
         )
     }
 

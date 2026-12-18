@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.hd
 
+import com.xenyaa.videoshot.backfill.YoutubeCooldown
 import com.xenyaa.videoshot.core.hd.HdOutcome
 import com.xenyaa.videoshot.core.hd.HdPageDecision
 import com.xenyaa.videoshot.core.hd.HdState
@@ -53,6 +54,7 @@ class HdCapture(
     private val shotExists: suspend (Long) -> Boolean,
     private val nowSec: () -> Long,
     private val background: HdBackgroundSource? = null,
+    private val cooldown: YoutubeCooldown? = null,
 ) {
     private sealed interface Work {
         data class View(val shot: ShotRow) : Work
@@ -73,6 +75,17 @@ class HdCapture(
 
     /** 寫好 720p 的照片編號 */
     val written: SharedFlow<Long> = _written
+
+    private val _blocked = MutableSharedFlow<Long>(extraBufferCapacity = 8)
+
+    /** 正在看的那張（第 1 級）被 YouTube 擋住的照片編號；背景的由 [HdBackgroundSource.report] 處理 */
+    val blocked: SharedFlow<Long> = _blocked
+
+    /** 被擋的提示這次開 app 跳過沒：跟程序同生命週期，關掉 Lightbox 再開也不重跳 */
+    private var blockedNoticeTaken = false
+
+    /** 這個程序第一次呼叫回 true，之後都回 false */
+    fun takeBlockedNotice(): Boolean = !blockedNoticeTaken.also { blockedNoticeTaken = true }
 
     private val screenshots = ArrayDeque<Work.Screenshot>()
     private var pendingView: ShotRow? = null
@@ -169,7 +182,7 @@ class HdCapture(
             try {
                 prev?.join()
                 when (work) {
-                    is Work.View -> captureView(work.shot, r)
+                    is Work.View -> if (captureView(work.shot, r) == HdOutcome.BLOCKED) blockedView(work.shot)
                     is Work.Screenshot -> work.result.complete(captureFrame(work.shot))
                     Work.Background -> runBackground(r)
                 }
@@ -187,6 +200,12 @@ class HdCapture(
             }
         }
         lastJob = r.job
+    }
+
+    /** 看的那張被擋：沒在冷卻就開始冷卻（冷卻中再擋不加次數，不然連點幾張就停到隔天），再通知畫面 */
+    private suspend fun blockedView(shot: ShotRow) {
+        if (cooldown != null && cooldown.until() <= nowSec()) cooldown.stop(nowSec())
+        _blocked.emit(shot.id)
     }
 
     /** 跟背景要一批、逐張截；背景說停（被擋、抓不到、條件變了）這批剩下的就放下 */

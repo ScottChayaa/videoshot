@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.hd
 
+import com.xenyaa.videoshot.backfill.YoutubeCooldown
 import com.xenyaa.videoshot.core.hd.HdOutcome
 import com.xenyaa.videoshot.core.youtube.FetchResult
 import com.xenyaa.videoshot.core.youtube.VideoMeta
@@ -69,6 +70,18 @@ class HdCaptureTest {
         }
     }
 
+    private class FakeCooldown : YoutubeCooldown {
+        var untilSec = 0L
+        var stops = 0
+        override suspend fun until(): Long = untilSec
+        override suspend fun stop(nowSec: Long): Long {
+            stops++
+            untilSec = nowSec + 3_600
+            return untilSec
+        }
+        override suspend fun reset() = Unit
+    }
+
     private inner class Env(scope: TestScope, unpaused: Boolean = true) {
         val player = FakeClipPlayer().apply {
             grabJpeg = byteArrayOf(1)
@@ -87,6 +100,8 @@ class HdCaptureTest {
         val deleted = mutableSetOf<Long>()
         val written = mutableListOf<Long>()
         val bg = FakeBackground()
+        val cooldown = FakeCooldown()
+        val blocked = mutableListOf<Long>()
         val capture = HdCapture(
             scope = scope,
             slot = slot,
@@ -97,12 +112,14 @@ class HdCaptureTest {
             shotExists = { it !in deleted },
             nowSec = { 1_000L },
             background = bg,
+            cooldown = cooldown,
         )
 
         init {
             // 扮演 HdPlayerHost
             scope.backgroundScope.launch { slot.wanted.collect { slot.attach(if (it) player else null) } }
             scope.backgroundScope.launch { capture.written.collect { written += it } }
+            scope.backgroundScope.launch { capture.blocked.collect { blocked += it } }
             // 扮演 AppRoot：畫面在前景
             if (unpaused) capture.setPaused(false)
             scope.runCurrent()
@@ -403,6 +420,46 @@ class HdCaptureTest {
         assertNull(one.await())
         assertNull(two.await())
         assertTrue(e.loads().isEmpty())
+    }
+
+    @Test
+    fun 看的那張被擋_沒在冷卻就開始冷卻並通知() = runTest {
+        val e = Env(this)
+        e.pages["v1"] = failed(FetchResult.RATE_LIMITED)
+        e.capture.view(shot(1, "v1"))
+        settle()
+        assertEquals(1, e.cooldown.stops)
+        assertEquals(listOf(1L), e.blocked)
+    }
+
+    @Test
+    fun 冷卻中看的那張被擋_不加次數照樣通知() = runTest {
+        val e = Env(this)
+        e.cooldown.untilSec = 2_000
+        e.pages["v1"] = failed(FetchResult.RATE_LIMITED)
+        e.capture.view(shot(1, "v1"))
+        settle()
+        assertEquals(0, e.cooldown.stops)
+        assertEquals(listOf(1L), e.blocked)
+    }
+
+    @Test
+    fun 背景被擋不通知() = runTest {
+        val e = Env(this)
+        e.pages["v1"] = failed(FetchResult.RATE_LIMITED)
+        e.bg.batches += listOf(shot(1, "v1"))
+        e.capture.wake()
+        settle()
+        assertEquals(listOf(1L to HdOutcome.BLOCKED), e.bg.reports)
+        assertTrue(e.blocked.isEmpty())
+        assertEquals(0, e.cooldown.stops)
+    }
+
+    @Test
+    fun 被擋的提示這個程序只給一次() = runTest {
+        val e = Env(this)
+        assertTrue(e.capture.takeBlockedNotice())
+        assertFalse(e.capture.takeBlockedNotice())
     }
 
     @Test
