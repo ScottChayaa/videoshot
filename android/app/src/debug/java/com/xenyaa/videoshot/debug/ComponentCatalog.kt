@@ -32,6 +32,9 @@ import com.xenyaa.videoshot.ui.common.ButtonVariant
 import com.xenyaa.videoshot.ui.common.ChipKind
 import com.xenyaa.videoshot.ui.common.ChipSize
 import com.xenyaa.videoshot.ui.common.VsChipSkeleton
+import com.xenyaa.videoshot.ui.common.VsCreateOptionRow
+import com.xenyaa.videoshot.ui.common.VsOptionRow
+import com.xenyaa.videoshot.ui.common.VsPickerSearchBox
 import com.xenyaa.videoshot.ui.common.VsSkeletonArea
 import com.xenyaa.videoshot.ui.common.VsSkeletonBlock
 import com.xenyaa.videoshot.ui.common.VsSheetHeader
@@ -82,6 +85,7 @@ fun ComponentCatalog(modifier: Modifier = Modifier, topBarActions: @Composable R
                 TopBarSection()
                 BottomNavSection()
                 ChipSection()
+                OptionListSection()
                 ButtonSection()
                 ListRowSection()
                 EmptyStateSection()
@@ -188,6 +192,22 @@ private fun ChipSection() = Section("標籤小膠囊") {
     VsSheetHeader("篩選") { VsTextAction("清除", onClick = {}) }
     VsSheetHeader("篩選（沒有勾選）") { VsTextAction("清除", onClick = {}, enabled = false) }
     VsSheetHeader("只顯示這個月以前")
+}
+
+// 選單（篩選、地點與標籤挑選器）：一列一個選項、搜尋框裡放已選的膠囊
+@Composable
+private fun OptionListSection() = Section("選單") {
+    VsPickerSearchBox(emptyList(), ChipKind.PLACE, "", {}, {}, placeholder = "搜尋地點")
+    VsPickerSearchBox(listOf("美國", "廣西"), ChipKind.PLACE, "加勒", {}, {}, placeholder = "搜尋地點")
+    VsPickerSearchBox(emptyList(), ChipKind.TAG, "", {}, {}, placeholder = "〈多個值〉", mixedPlaceholder = true)
+    Column(Modifier.background(AppTheme.colors.surface)) {
+        VsCreateOptionRow("宜蘭", onClick = {})
+        VsOptionRow("南寧", ChipKind.PLACE, selected = false, onClick = {})
+        VsOptionRow("美國", ChipKind.PLACE, selected = true, onClick = {})
+        VsOptionRow("加勒比海無人島", ChipKind.PLACE, selected = false, onClick = {}, query = "加勒")
+        VsOptionRow("佛羅里達（單選）", ChipKind.PLACE, selected = true, onClick = {}, single = true)
+        VsOptionRow("松鼠", ChipKind.TAG, selected = true, onClick = {})
+    }
 }
 
 @Composable
