@@ -12,6 +12,7 @@ import com.xenyaa.videoshot.player.FakeClipPlayer
 import com.xenyaa.videoshot.thumbs.FileThumbs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -33,18 +34,27 @@ class HdCaptureTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val hdBytes = ByteArray(100) { 2 }
     private val smallBytes = ByteArray(10) { 3 }
 
-    /** 假的轉檔：照正式版的規則，沒有自己的小圖就不比（diff 給 null）；[gate] 不是 null 時等它才回 */
+    /**
+     * 假的轉檔：照正式版的規則，沒有自己的小圖就不比（diff 給 null）；[gate] 不是 null 時等它才回。
+     * [diffs] 有值就依序取、用完回 [diff]；回的 720p 是呼叫序號（從 1 起），看得出存的是第幾格
+     */
     private inner class FakeCodec : HdCodec {
         var diff: Double? = 8.0
+        val diffs = ArrayDeque<Double>()
+        var hangOnCall: Int? = null
+        var onCall: (Int) -> Unit = {}
+        var calls = 0
         var gate: CompletableDeferred<Unit>? = null
         val seenOwn = mutableListOf<File?>()
         override suspend fun process(jpeg: ByteArray, ownSmall: File?): HdImages {
+            calls++
+            onCall(calls)
+            if (calls == hangOnCall) awaitCancellation()
             seenOwn += ownSmall
             gate?.await()
-            return HdImages(hdBytes, smallBytes, if (ownSmall == null) null else diff)
+            return HdImages(byteArrayOf(calls.toByte()), smallBytes, if (ownSmall == null) null else diffs.removeFirstOrNull() ?: diff)
         }
     }
 
@@ -106,6 +116,7 @@ class HdCaptureTest {
         val bg = FakeBackground()
         val cooldown = FakeCooldown()
         val blocked = mutableListOf<Long>()
+        val logs = mutableListOf<String>()
         val capture = HdCapture(
             scope = scope,
             slot = slot,
@@ -117,6 +128,7 @@ class HdCaptureTest {
             nowSec = { 1_000L },
             background = bg,
             cooldown = cooldown,
+            log = { logs += it },
         )
 
         init {
@@ -140,6 +152,13 @@ class HdCaptureTest {
         fun hdExists(s: ShotRow): Boolean = thumbs.hdFileOf(s.videoId, s.id).exists()
 
         fun loads(): List<String> = player.calls.filter { it.startsWith("load:") }
+
+        fun holds(): List<String> = player.calls.filter { it.startsWith("hold:") }
+
+        fun grabs(): Int = player.calls.count { it == "grab" }
+
+        /** 存下來的是第幾格（假轉檔回的序號） */
+        fun savedFrame(s: ShotRow): Int = thumbs.hdFileOf(s.videoId, s.id).readBytes().single().toInt()
     }
 
     /** 讓工作跑完：advanceUntilIdle 不跑 backgroundScope 裡扮演 HdPlayerHost 的那段，改成往前推夠久的時間 */
@@ -164,7 +183,7 @@ class HdCaptureTest {
         e.capture.view(a)
         settle()
         val hd = e.thumbs.hdFileOf("v1", 1)
-        assertArrayEquals(hdBytes, hd.readBytes())
+        assertEquals(1, e.savedFrame(a))
         assertArrayEquals(smallBytes, e.thumbs.ownFileOf(a)!!.readBytes())
         val row = e.cache.thumbState(1)!!
         assertEquals("ok", row.hdState)
@@ -223,21 +242,109 @@ class HdCaptureTest {
         e.capture.view(shot(1, "v1"))
         settle()
         assertEquals(listOf<File?>(null), e.codec.seenOwn)
+        assertEquals(1, e.grabs())
         assertEquals("ok", e.hdState(1))
     }
 
     @Test
-    fun 不像一次記下來兩張都不存() = runTest {
+    fun 第一格像就不找() = runTest {
         val e = Env(this)
-        e.codec.diff = 30.0
         val a = shot(1, "v1")
-        e.ownSmall(a, byteArrayOf(5))
+        e.ownSmall(a)
+        e.codec.diffs += 8.0
         e.capture.view(a)
         settle()
-        assertEquals("unlike_once", e.hdState(1))
-        assertFalse(e.hdExists(a))
-        assertArrayEquals(byteArrayOf(5), e.thumbs.ownFileOf(a)!!.readBytes())
-        assertTrue(e.written.isEmpty())
+        assertEquals(listOf("hold:30.0"), e.holds())
+        assertEquals(1, e.grabs())
+        assertEquals(1, e.savedFrame(a))
+        assertEquals("ok", e.hdState(1))
+    }
+
+    @Test
+    fun 不像往附近找到像的就停() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        e.ownSmall(a)
+        e.codec.diffs += listOf(30.0, 20.0, 9.0)
+        e.capture.view(a)
+        settle()
+        assertEquals(listOf("hold:30.0", "hold:30.5", "hold:29.5"), e.holds())
+        assertEquals(3, e.grabs())
+        assertEquals(3, e.savedFrame(a))
+        assertEquals("ok", e.hdState(1))
+        assertEquals(1, e.logs.size)
+        val line = e.logs.single()
+        assertTrue(line, "picked=-0.5" in line && "diff=9.0" in line && "tries=3" in line)
+    }
+
+    @Test
+    fun 都不像存差最小的() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        e.ownSmall(a)
+        e.codec.diffs += listOf(30.0, 25.0, 40.0, 18.0, 50.0, 60.0, 70.0, 80.0, 90.0)
+        e.capture.view(a)
+        settle()
+        assertEquals(9, e.grabs())
+        assertEquals(4, e.savedFrame(a))
+        assertEquals("ok", e.hdState(1))
+        assertArrayEquals(smallBytes, e.thumbs.ownFileOf(a)!!.readBytes())
+        assertEquals(listOf(1L), e.written)
+    }
+
+    @Test
+    fun 片頭不往前找() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1", at = 0.0)
+        e.ownSmall(a)
+        e.codec.diff = 30.0
+        e.capture.view(a)
+        settle()
+        assertEquals(listOf("hold:0.0", "hold:0.5", "hold:1.0", "hold:1.5", "hold:2.0"), e.holds())
+        assertEquals(5, e.grabs())
+        assertEquals("ok", e.hdState(1))
+    }
+
+    @Test
+    fun 某格截不到跳過() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        e.ownSmall(a)
+        e.player.grabResults += listOf(byteArrayOf(1), null, byteArrayOf(1))
+        e.codec.diffs += listOf(30.0, 9.0)
+        e.capture.view(a)
+        settle()
+        assertEquals(2, e.codec.calls)
+        assertEquals(2, e.savedFrame(a))
+        assertTrue(e.logs.single(), "picked=-0.5" in e.logs.single())
+        assertEquals("ok", e.hdState(1))
+    }
+
+    @Test
+    fun 跳轉失敗停在目前最像的() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        e.ownSmall(a)
+        e.codec.diffs += 30.0
+        e.codec.onCall = { if (it == 1) e.player.readyAfterCue = false }
+        e.capture.view(a)
+        settle()
+        assertEquals(1, e.grabs())
+        assertEquals(1, e.savedFrame(a))
+        assertEquals("ok", e.hdState(1))
+    }
+
+    @Test
+    fun 逾時存目前最像的() = runTest {
+        val e = Env(this)
+        val a = shot(1, "v1")
+        e.ownSmall(a)
+        e.codec.diffs += listOf(30.0, 20.0)
+        e.codec.hangOnCall = 3
+        e.capture.view(a)
+        settle()
+        assertEquals(2, e.savedFrame(a))
+        assertEquals("ok", e.hdState(1))
     }
 
     @Test
@@ -508,7 +615,7 @@ class HdCaptureTest {
     fun 背景只截狀態是沒有的() = runTest {
         val e = Env(this)
         val a = shot(1, "v1")
-        e.cache.setHd(ThumbStateEntity(1, "v1", 3, 2, "ok", 0, 0L, null), "unlike_once", null, 0)
+        e.cache.setHd(ThumbStateEntity(1, "v1", 3, 2, "ok", 0, 0L, null), "unplayable", null, 0)
         e.bg.batches.addLast(listOf(a))
         e.capture.wake()
         settle()

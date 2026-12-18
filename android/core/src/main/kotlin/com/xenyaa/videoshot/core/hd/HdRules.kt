@@ -19,10 +19,7 @@ enum class HdState(val db: String) {
     /** 720p 檔案在 */
     OK("ok"),
 
-    /** 截到了但跟當初挑的那張不像，再給一次機會 */
-    UNLIKE_ONCE("unlike_once"),
-
-    /** 不像兩次，或影片不能嵌入：不截 */
+    /** 影片不能嵌入：不截 */
     SKIP("skip"),
 
     /** 被刪、私人、年齡限制 */
@@ -30,7 +27,7 @@ enum class HdState(val db: String) {
     ;
 
     /** 點開時要不要交給截圖工作 */
-    fun wantsCapture(): Boolean = this == NONE || this == UNLIKE_ONCE || this == UNPLAYABLE
+    fun wantsCapture(): Boolean = this == NONE || this == UNPLAYABLE
 
     companion object {
         /** 認不得的值（例如之後的版本多了狀態又降版）當成「沒有」：頂多多截一次 */
@@ -68,19 +65,15 @@ fun hdPageDecision(result: FetchResult, playableInEmbed: Boolean?): HdPageDecisi
 }
 
 /**
- * 小圖與截到的 720p 平均差多少以內算「像」（0～255）。2026-12-15 實測三支橫式影片：同一格約 8，差 1 秒就 15～70
+ * 小圖與截到的 720p 平均差多少以內算「像」（0～255），像就不再往附近找。2026-12-15 實測三支橫式影片：同一格約 8，差 1 秒就 15～70
  */
 const val HD_SIMILAR_MAX_DIFF: Double = 12.0
 
 /**
- * 截到之後的狀態。[diff] 是跟當初挑的那張小圖比的差；小圖是頂著用的（沒有自己的小圖）就不比，給 null，直接算「有」。
- * 不像給第二次機會：第一次記「不像一次」，再不像就「不截」
+ * 截圖時依序試的偏移秒數（規格第七節「720p 大圖」）：先截 `at_sec`，不像就先往後再往前，最遠 2 秒；
+ * 途中有一格像就停，都不像存差最小的（scott 2026-12-18）
  */
-fun hdStateAfterCapture(prev: HdState, diff: Double?): HdState = when {
-    diff == null || diff <= HD_SIMILAR_MAX_DIFF -> HdState.OK
-    prev == HdState.UNLIKE_ONCE -> HdState.SKIP
-    else -> HdState.UNLIKE_ONCE
-}
+val HD_SEARCH_OFFSETS: List<Double> = listOf(0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0)
 
 /** 兩張一樣大的灰階圖（0～255）逐點的平均絕對差 */
 fun meanAbsDiff(a: IntArray, b: IntArray): Double {

@@ -69,6 +69,9 @@ class FakeClipPlayer : ClipPlayer {
     /** [grab] 回的圖；null＝截不到。 */
     var grabJpeg: ByteArray? = null
 
+    /** 有值就先依序取（null＝那一次截不到），取完才回 [grabJpeg] */
+    val grabResults: ArrayDeque<ByteArray?> = ArrayDeque()
+
     /** true：[frame]、[grab] 一直不回，模擬 WebView 被銷毀後 JavaScript 不再回應 */
     var hangs: Boolean = false
 
@@ -79,6 +82,6 @@ class FakeClipPlayer : ClipPlayer {
     override suspend fun grab(): ByteArray? {
         calls += "grab"
         if (hangs) awaitCancellation()
-        return grabJpeg
+        return if (grabResults.isNotEmpty()) grabResults.removeFirst() else grabJpeg
     }
 }

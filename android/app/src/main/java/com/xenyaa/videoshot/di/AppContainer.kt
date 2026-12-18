@@ -3,9 +3,11 @@ package com.xenyaa.videoshot.di
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.StatFs
+import android.util.Log
 import com.xenyaa.videoshot.edit.AndroidClipExportNotifier
 import com.xenyaa.videoshot.edit.ClipExportRunner
 import com.xenyaa.videoshot.edit.Media3ClipExporter
@@ -169,6 +171,7 @@ class AppContainer(context: Context) : AppRootDeps {
             nowSec = { System.currentTimeMillis() / 1000 },
             background = hdBackground,
             cooldown = settings,
+            log = if (appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) { msg -> Log.d("VsHd", msg) } else { _ -> },
         )
     }
 

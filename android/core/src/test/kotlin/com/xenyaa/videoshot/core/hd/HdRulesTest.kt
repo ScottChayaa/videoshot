@@ -26,20 +26,12 @@ class HdRulesTest {
     }
 
     @Test
-    fun 像或不用比就是有() {
-        assertEquals(HdState.OK, hdStateAfterCapture(HdState.NONE, 8.0))
-        assertEquals(HdState.OK, hdStateAfterCapture(HdState.UNLIKE_ONCE, null))
-    }
+    fun 舊的不像一次當沒有() = assertEquals(HdState.NONE, HdState.of("unlike_once"))
 
     @Test
-    fun 不像給第二次機會() {
-        assertEquals(HdState.UNLIKE_ONCE, hdStateAfterCapture(HdState.NONE, 15.0))
-        assertEquals(HdState.SKIP, hdStateAfterCapture(HdState.UNLIKE_ONCE, 15.0))
-        assertEquals(HdState.UNLIKE_ONCE, hdStateAfterCapture(HdState.UNPLAYABLE, 40.0))
-    }
-
-    @Test
-    fun 門檻含12() = assertEquals(HdState.OK, hdStateAfterCapture(HdState.NONE, 12.0))
+    fun 搜尋順序先往後再往前_最遠兩秒() = assertEquals(
+        listOf(0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0), HD_SEARCH_OFFSETS,
+    )
 
     @Test
     fun 平均絕對差() = assertEquals(5.0, meanAbsDiff(intArrayOf(0, 10), intArrayOf(10, 10)), 1e-9)
@@ -54,7 +46,6 @@ class HdRulesTest {
     @Test
     fun 哪些狀態點開時要截() {
         assertTrue(HdState.NONE.wantsCapture())
-        assertTrue(HdState.UNLIKE_ONCE.wantsCapture())
         assertTrue(HdState.UNPLAYABLE.wantsCapture())
         assertFalse(HdState.OK.wantsCapture())
         assertFalse(HdState.SKIP.wantsCapture())

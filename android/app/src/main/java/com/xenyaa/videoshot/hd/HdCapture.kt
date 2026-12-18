@@ -5,7 +5,8 @@ import com.xenyaa.videoshot.core.hd.HdOutcome
 import com.xenyaa.videoshot.core.hd.HdPageDecision
 import com.xenyaa.videoshot.core.hd.HdState
 import com.xenyaa.videoshot.core.hd.hdPageDecision
-import com.xenyaa.videoshot.core.hd.hdStateAfterCapture
+import com.xenyaa.videoshot.core.hd.HD_SEARCH_OFFSETS
+import com.xenyaa.videoshot.core.hd.HD_SIMILAR_MAX_DIFF
 import com.xenyaa.videoshot.core.youtube.FetchResult
 import com.xenyaa.videoshot.core.youtube.WatchPage
 import com.xenyaa.videoshot.data.cache.entity.ThumbStateEntity
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.TimeSource
 
 /** 截圖工作用一次播放器最多這麼久：載入、跳秒數各有 [HD_LOAD_TIMEOUT_MS]，再留時間切畫質與截圖 */
 const val HD_JOB_TIMEOUT_MS: Long = 45_000L
@@ -57,6 +59,8 @@ class HdCapture(
     private val nowSec: () -> Long,
     private val background: HdBackgroundSource? = null,
     private val cooldown: YoutubeCooldown? = null,
+    /** 開發測試版記每張找了幾格、選哪個偏移（logcat `VsHd`）；正式版不記 */
+    private val log: (String) -> Unit = {},
 ) {
     private sealed interface Work {
         data class View(val shot: ShotRow) : Work
@@ -255,15 +259,37 @@ class HdCapture(
             }
             HdPageDecision.CAPTURE -> page.meta!!
         }
-        val jpeg = usePlayer { p ->
+        val own = thumbs.ownFileOf(shot)?.takeIf { it.exists() }
+        // 放在 usePlayer 外面：整段逾時時還拿得到目前最像的那格
+        var best: HdImages? = null
+        var picked = 0.0
+        var tries = 0
+        val mark = TimeSource.Monotonic.markNow()
+        usePlayer { p ->
             if (!p.ready(shot, meta.durationSec, embed = true)) return@usePlayer null
             p.limitTo720()
-            p.grab()
-        } ?: return HdOutcome.FAILED
-        r.grabbed = true
-        val images = codec.process(jpeg, thumbs.ownFileOf(shot)?.takeIf { it.exists() }) ?: return HdOutcome.FAILED
-        val next = hdStateAfterCapture(prev, images.diff)
-        if (next != HdState.OK) return record(base(), next, row?.hdSeenAt)
+            for (off in HD_SEARCH_OFFSETS) {
+                // 第一格沿用 ready() 已經跳好的位置；其他格超出影片頭尾的跳過，跳不過去就停在目前最像的
+                if (off != 0.0) {
+                    val t = shot.atSec + off
+                    if (t < 0 || t > meta.durationSec) continue
+                    p.seekAndHold(t, meta.durationSec) ?: break
+                }
+                val jpeg = p.grab() ?: continue
+                r.grabbed = true
+                tries++
+                val img = codec.process(jpeg, own) ?: continue
+                val bestDiff = best?.diff
+                if (best == null || (img.diff != null && bestDiff != null && img.diff < bestDiff)) {
+                    best = img
+                    picked = off
+                }
+                if (img.diff == null || img.diff <= HD_SIMILAR_MAX_DIFF) break
+            }
+            best
+        }
+        val images = best ?: return HdOutcome.FAILED
+        log("shot=${shot.id} at=${shot.atSec} picked=$picked diff=${images.diff} tries=$tries ms=${mark.elapsedNow().inWholeMilliseconds}")
         if (!shotExists(shot.id)) return HdOutcome.NOT_WANTED
         val bytes = thumbs.writeHd(shot.videoId, shot.id, images.hdWebp)
         thumbs.writeSmall(shot, images.smallWebp)
@@ -292,7 +318,7 @@ class HdCapture(
      * 用播放器做一件事，整段最多 [HD_JOB_TIMEOUT_MS]：WebView 被銷毀（離開 app、畫面重建）後
      * JavaScript 不再回應，不設上限的話這個工作跟後面排隊的全部卡住。逾時就當截不到，下次重載
      */
-    private suspend fun usePlayer(block: suspend (ClipPlayer) -> ByteArray?): ByteArray? =
+    private suspend fun <T> usePlayer(block: suspend (ClipPlayer) -> T?): T? =
         withTimeoutOrNull(HD_JOB_TIMEOUT_MS) { slot.use(block) } ?: run {
             loaded = null
             null

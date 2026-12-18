@@ -26,7 +26,7 @@ data class ThumbStateEntity(
     @ColumnInfo(name = "next_try_at") val nextTryAt: Long,
     /** 'video_unavailable' | 'no_storyboard' | 'retries_exhausted'；state 不是 lost 時為 null */
     @ColumnInfo(name = "lost_reason") val lostReason: String?,
-    /** 720p 大圖：'none' | 'ok' | 'unlike_once' | 'skip' | 'unplayable'（規格第七節「720p 大圖」） */
+    /** 720p 大圖：'none' | 'ok' | 'skip' | 'unplayable'（規格第七節「720p 大圖」） */
     @ColumnInfo(name = "hd_state", defaultValue = "'none'") val hdState: String = "none",
     /** 720p 最後看過時間（最後一次點開或截到），Unix 秒 */
     @ColumnInfo(name = "hd_seen_at") val hdSeenAt: Long? = null,
