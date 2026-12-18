@@ -137,7 +137,11 @@ class HdCapture(
     fun setPaused(paused: Boolean) {
         if (this.paused == paused) return
         this.paused = paused
-        if (!paused) return pump()
+        if (!paused) {
+            // 回到前景、離開播放器頁：網路、前後張、剛入庫的照片可能都變了，重新跟背景要
+            backgroundIdle = false
+            return pump()
+        }
         val r = running ?: return
         r.job.cancel()
         running = null

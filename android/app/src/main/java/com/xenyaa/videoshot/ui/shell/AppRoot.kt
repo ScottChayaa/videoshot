@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -443,7 +444,8 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     // 同一時間只放一個 YouTube 播放器：原片播放、剪輯、取圖開著時截圖工作讓開（規格第七節「截圖工作」）
-    val hdPaused = hdPaused(nav)
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val hdPaused = hdPaused(nav, lifecycleState.isAtLeast(Lifecycle.State.RESUMED))
     LaunchedEffect(hdPaused) { container.lightboxHd?.setPaused(hdPaused) }
     val context = LocalContext.current
     var scrollToMonth by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1588,8 +1590,8 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  * `localShotCount = { 0 }`——全新安裝，本機一定沒有資料，天然跳過「會被取代」的確認框
  * （[RestoreViewModel] 的 KDoc：這個分支只有 `localShotCount() > 0` 才會走到）。
  */
-/** 原片播放、剪輯（時間軸與素材預覽）、取圖分頁開著時，截圖工作暫停 */
-internal fun hdPaused(nav: NavState): Boolean = when (nav.current) {
+/** 原片播放、剪輯（時間軸與素材預覽）、取圖分頁開著時，或 app 不在前景（播放器截不到）時，截圖工作暫停 */
+internal fun hdPaused(nav: NavState, resumed: Boolean = true): Boolean = !resumed || when (nav.current) {
     is Dest.Play, is Dest.ClipEditor, is Dest.MediaPreview -> true
     Dest.Root -> nav.tab == Tab.CAPTURE
     else -> false

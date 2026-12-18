@@ -13,19 +13,9 @@ import com.xenyaa.videoshot.data.repo.CacheRepo
 import com.xenyaa.videoshot.data.repo.LibraryRepo
 import com.xenyaa.videoshot.data.repo.model.ShotRow
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
-
-/** 背景補圖要看的手機狀態（規格第七節：第 2、3 級要有網路、不是省電模式） */
-interface HdConditions {
-    fun online(): Boolean
-    fun powerSave(): Boolean
-
-    /** 網路或省電模式變了 */
-    val changes: Flow<Unit>
-}
 
 /**
  * 背景補圖挑下一支影片（規格第七節「事先預取最新的照片」「背景補圖的節奏與停下」）：

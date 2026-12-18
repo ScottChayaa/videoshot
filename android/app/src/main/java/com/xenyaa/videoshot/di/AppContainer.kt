@@ -82,6 +82,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineScope
 import com.xenyaa.videoshot.hd.BitmapHdCodec
 import com.xenyaa.videoshot.hd.HdCapture
+import com.xenyaa.videoshot.hd.AndroidHdConditions
+import com.xenyaa.videoshot.hd.HdBackground
+import com.xenyaa.videoshot.hd.HdCacheKeeper
+import com.xenyaa.videoshot.core.hd.HD_PREFETCH_LIMIT
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.random.Random
 import com.xenyaa.videoshot.hd.HdLoader
 import com.xenyaa.videoshot.data.repo.model.ShotRow
 import kotlinx.coroutines.flow.Flow
@@ -157,7 +164,40 @@ class AppContainer(context: Context) : AppRootDeps {
             codec = BitmapHdCodec(),
             shotExists = { libraryRepo.shotById(it) != null },
             nowSec = { System.currentTimeMillis() / 1000 },
+            background = hdBackground,
         )
+    }
+
+    /** 開 app 的時間：背景預取等 10 秒再開始 */
+    private val startedAtMs = System.currentTimeMillis()
+
+    /** 背景補圖（規格第七節）：前後張與預取，沒事時截圖工作來要 */
+    private val hdBackground: HdBackground by lazy {
+        HdBackground(
+            scope = hdScope,
+            cache = cacheRepo,
+            library = libraryRepo,
+            cooldown = settings,
+            daily = settings,
+            conditions = AndroidHdConditions(appContext),
+            keeper = HdCacheKeeper(
+                cacheRepo,
+                hdThumbs,
+                newest = { libraryRepo.homeFeed(after = null, limit = HD_PREFETCH_LIMIT).items },
+                nowSec = { System.currentTimeMillis() / 1000 },
+            ),
+            backfillDone = { backfillManager.progress().let { it.done >= it.total } },
+            onWall = { backfillPriority.seen().shots },
+            nowSec = { System.currentTimeMillis() / 1000 },
+            random = { Random.nextDouble() },
+            sleep = { delay(it) },
+            startedAtMs = startedAtMs,
+        ).also { it.onWake = ::wakeHd }
+    }
+
+    /** 叫截圖工作跟背景要下一批；回填在別的執行緒呼叫，所以切回主執行緒 */
+    private fun wakeHd() {
+        hdScope.launch { hdCapture.wake() }
     }
 
     private val hdLoader: HdLoader by lazy {
@@ -172,6 +212,7 @@ class AppContainer(context: Context) : AppRootDeps {
             override suspend fun image(shot: ShotRow) = hdLoader.load(shot)
             override suspend fun preload(shot: ShotRow) = hdLoader.preload(shot)
             override fun view(shot: ShotRow?) = hdCapture.view(shot)
+            override fun neighbors(shots: List<ShotRow>) = hdBackground.neighbors(shots)
             override suspend fun screenshot(shot: ShotRow) = hdCapture.screenshot(shot)
             override val written: Flow<Long> = hdCapture.written
             override fun setPaused(paused: Boolean) = hdCapture.setPaused(paused)
@@ -249,7 +290,11 @@ class AppContainer(context: Context) : AppRootDeps {
     private val thumbRevision = MutableStateFlow(0L)
 
     /** 畫面上在等回填的格子（縮圖牆登記、回填挑下一支時讀） */
-    private val backfillPriority = BackfillPriority(onNewVideo = { scheduleBackfill(appContext) })
+    private val backfillPriority = BackfillPriority(onNewVideo = {
+        scheduleBackfill(appContext)
+        // 照片牆上出現等截圖的照片也是背景補圖的事
+        wakeHd()
+    })
 
     /**
      * 記憶體 LRU 的容量依裝置可用記憶體估：一張 320×180 的 ARGB_8888 約 230 KB，
@@ -295,7 +340,11 @@ class AppContainer(context: Context) : AppRootDeps {
             },
             io = Dispatchers.IO,
             nowSec = { System.currentTimeMillis() / 1000 },
-            onVideoDone = { thumbRevision.update { it + 1 } },
+            onVideoDone = {
+                thumbRevision.update { it + 1 }
+                // 小圖回填補完最新那批，預取才開始
+                wakeHd()
+            },
             priority = backfillPriority,
             cooldown = settings,
         )

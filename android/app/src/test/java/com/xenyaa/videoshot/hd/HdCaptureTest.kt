@@ -480,6 +480,18 @@ class HdCaptureTest {
     }
 
     @Test
+    fun 恢復時重新跟背景要() = runTest {
+        val e = Env(this)
+        e.capture.wake()
+        settle()
+        assertEquals(1, e.bg.asked)
+        e.capture.setPaused(true)
+        e.capture.setPaused(false)
+        settle()
+        assertEquals(2, e.bg.asked)
+    }
+
+    @Test
     fun 背景沒事回null後_wake才再要() = runTest {
         val e = Env(this)
         e.capture.wake()

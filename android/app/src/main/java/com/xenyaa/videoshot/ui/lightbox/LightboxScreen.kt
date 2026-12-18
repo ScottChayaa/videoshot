@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.ui.lightbox
 
+import com.xenyaa.videoshot.core.hd.HD_NEIGHBORS
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -126,6 +127,9 @@ interface LightboxHd {
     /** 停在這一張、它還沒有 720p：請截圖工作截。null＝離開了 */
     fun view(shot: ShotRow?)
 
+    /** 停下那張的前後幾張，近的先：背景補圖的第 2 級；離開時給空 */
+    fun neighbors(shots: List<ShotRow>)
+
     /** 【截圖】：最高畫質的那一格 JPEG；截不到回 null */
     suspend fun screenshot(shot: ShotRow): ByteArray?
 
@@ -218,6 +222,7 @@ fun LightboxScreen(
             val at = items.indexOfFirst { it.id == settled.id }
             listOfNotNull(items.getOrNull(at - 1), items.getOrNull(at + 1)).forEach { hd.preload(it) }
             hdTick++
+            hd.neighbors((1..HD_NEIGHBORS).flatMap { listOfNotNull(items.getOrNull(at - it), items.getOrNull(at + it)) })
         }
         LaunchedEffect(hd) {
             hd.written.collect { id ->
@@ -226,7 +231,12 @@ fun LightboxScreen(
                 if (id == currentShot.id && hd.image(currentShot) != null) hdTick++
             }
         }
-        DisposableEffect(hd) { onDispose { hd.view(null) } }
+        DisposableEffect(hd) {
+            onDispose {
+                hd.view(null)
+                hd.neighbors(emptyList())
+            }
+        }
     }
     var menuOpen by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current

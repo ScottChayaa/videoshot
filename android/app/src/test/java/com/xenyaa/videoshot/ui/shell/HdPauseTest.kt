@@ -20,4 +20,9 @@ class HdPauseTest {
         assertFalse(hdPaused(home.select(Tab.FOLDERS)))
         assertFalse(hdPaused(home.select(Tab.ACCOUNT)))
     }
+
+    @Test
+    fun 不在前景也暫停() {
+        assertTrue(hdPaused(NavState(), resumed = false))
+    }
 }

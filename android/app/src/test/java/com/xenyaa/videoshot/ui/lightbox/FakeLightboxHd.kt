@@ -13,6 +13,9 @@ class FakeLightboxHd : LightboxHd {
     val seen = mutableListOf<Long>()
     val paused = mutableListOf<Boolean>()
 
+    /** 每次告訴背景的前後張（照片編號） */
+    val nearby = mutableListOf<List<Long>>()
+
     /** 【截圖】等它才回 */
     var shot: CompletableDeferred<ByteArray?> = CompletableDeferred()
     override val written = MutableSharedFlow<Long>(extraBufferCapacity = 8)
@@ -33,6 +36,10 @@ class FakeLightboxHd : LightboxHd {
     }
 
     override suspend fun screenshot(shot: ShotRow): ByteArray? = this.shot.await()
+
+    override fun neighbors(shots: List<ShotRow>) {
+        nearby += shots.map { it.id }
+    }
 
     override fun setPaused(paused: Boolean) {
         this.paused += paused

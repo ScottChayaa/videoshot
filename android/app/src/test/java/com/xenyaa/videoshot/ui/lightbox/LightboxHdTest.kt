@@ -1,5 +1,8 @@
 package com.xenyaa.videoshot.ui.lightbox
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertCountEquals
@@ -125,6 +128,35 @@ class LightboxHdTest {
         assertEquals(setOf(1L, 3L), hd.memory.keys)
         // 最後看過時間只記停下來看的那張
         assertFalse(hd.seen.any { it == 1L || it == 3L })
+    }
+
+    @Test
+    fun 停下時告訴背景前後各2張() {
+        val five = (1L..5L).map { shot(it) }
+        val hd = FakeLightboxHd()
+        show(hd, five, startIndex = 2)
+        assertEquals(listOf(2L, 4L, 1L, 5L), hd.nearby.last())
+    }
+
+    @Test
+    fun 關掉時前後張清空() {
+        val hd = FakeLightboxHd()
+        var open by mutableStateOf(true)
+        compose.setContent {
+            VideoshotTheme {
+                if (open) {
+                    LightboxScreen(
+                        items = shots, hasMore = false, startIndex = 0, loader = loader,
+                        onClose = {}, onLoadMore = {}, onIndexChange = {}, actions = LightboxActions(), hd = hd,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(2L), hd.nearby.last())
+        open = false
+        compose.waitForIdle()
+        assertEquals(emptyList<Long>(), hd.nearby.last())
     }
 
     @Test
