@@ -50,7 +50,7 @@ Compose 沒開 `testTagsAsResourceId`，畫面元素只能用**畫面文字**或
 | 指令 | 做什麼 |
 |---|---|
 | `$V dump [名稱]` | 列出畫面上所有有文字或描述的元素與 bounds，存 `tmp/verify/<run>/<名稱>.xml` |
-| `$V find <文字> [--contains]` | 找元素，印中心座標 |
+| `$V find <文字> [--contains]` | 找元素，印中心座標；找不到回失敗（exit 1），可以拿來判斷畫面上有沒有出現 |
 | `$V tap <文字> [--contains] [--nth N] [--mutate]` | 點元素；同名多個要 `--nth`；文字含 刪除／上傳／發布／還原／登出／封存／移除／清除／匯入／備份 要加 `--mutate`（先 `snapshot`） |
 | `$V nav <照片\|剪輯\|取圖\|相簿\|帳號>` | 點底部導覽（同名元素取最下面那個） |
 | `$V back` | 返回鍵一次，之後確認還在 videoshot；**一次只按一下**，連按兩次會退出 app |

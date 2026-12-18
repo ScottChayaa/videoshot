@@ -143,7 +143,10 @@ cmd_find() { # 文字 [--contains]
   need_device
   local mode=exact; [ "${2:-}" = --contains ] && mode=contains
   dump_xml "$STATE/find.xml"
-  find_nodes "$STATE/find.xml" "$1" "$mode"
+  # 找不到要回失敗：腳本常拿它判斷「畫面上有沒有出現」
+  local hits; hits=$(find_nodes "$STATE/find.xml" "$1" "$mode")
+  [ -n "$hits" ] || { echo "vs: 畫面上找不到「$1」" >&2; return 1; }
+  printf '%s\n' "$hits"
 }
 
 cmd_tap() { # 文字 [--contains] [--nth N] [--mutate]
