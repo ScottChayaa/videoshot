@@ -1,6 +1,5 @@
 package com.xenyaa.videoshot.wizard
 
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.xenyaa.videoshot.ui.common.VsPickerSearchBox
 import com.xenyaa.videoshot.ui.common.VsOptionRow
 import com.xenyaa.videoshot.ui.common.VsCreateOptionRow
@@ -58,7 +57,6 @@ internal fun PlacePickerSheet(
     val initial = (field as? Common.One<String?>)?.value?.takeIf { it.isNotBlank() }
     var selected by remember { mutableStateOf(initial) }
     var query by remember { mutableStateOf("") }
-    val keyboard = LocalSoftwareKeyboardController.current
     fun pick(raw: String) {
         val name = raw.trim()
         if (name.isNotEmpty()) selected = existing(name, suggestions) ?: name
@@ -88,12 +86,9 @@ internal fun PlacePickerSheet(
             mixedPlaceholder = mixed,
             create = query.trim().takeIf { it.isNotEmpty() && existing(it, rows) == null },
             onCreate = ::pick,
-            // 鍵盤完成鍵只選「只差大小寫」的既有地點，其他情況只收鍵盤：很多人按完成鍵只是要收鍵盤，
+            // 鍵盤完成鍵只選「只差大小寫」的既有地點，其他情況只收鍵盤（框自己會收）：很多人按完成鍵只是要收鍵盤，
             // 打到一半的字（「礁」）不能就這樣變成新地點、蓋掉原本的值；要新地點點「新增「某某」」那一列
-            onDone = {
-                existing(query.trim(), suggestions)?.let(::pick)
-                keyboard?.hide()
-            },
+            onDone = { existing(query.trim(), suggestions)?.let(::pick) },
             rows = rows,
             isSelected = { it == selected },
             onRowClick = ::pick,

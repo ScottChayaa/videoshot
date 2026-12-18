@@ -138,7 +138,7 @@ fun VsCreateOptionRow(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 /**
  * 選單的搜尋框：已選的項目以 [VsRemovableTag] 放在框裡（點了移除），後面接著打字的地方。
  * 沒有已選時左邊是搜尋圖示與 [placeholder]；[mixedPlaceholder] 時提示字斜體（各張的值不一致，同 [VsTextField]）。
- * 鍵盤右下角是「完成」，按了呼叫 [onDone]（例如把打的字加成新標籤）
+ * 鍵盤右下角是「完成」，按了先呼叫 [onDone]（例如把打的字加成新標籤），再收起鍵盤
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -189,7 +189,10 @@ fun VsPickerSearchBox(
             singleLine = true,
             cursorBrush = SolidColor(colors.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+            keyboardActions = KeyboardActions(onDone = {
+                onDone?.invoke()
+                defaultKeyboardAction(ImeAction.Done)
+            }),
             decorationBox = { inner ->
                 Box(Modifier.heightIn(min = AppTheme.spacing.tap), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty() && selected.isEmpty()) {

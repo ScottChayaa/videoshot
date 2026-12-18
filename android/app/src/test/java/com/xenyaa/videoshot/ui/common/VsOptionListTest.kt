@@ -1,5 +1,8 @@
 package com.xenyaa.videoshot.ui.common
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -107,5 +110,24 @@ class VsOptionListTest {
         assertEquals(listOf("加勒"), queries)
         compose.onNode(hasSetTextAction()).performImeAction()
         assertEquals(1, done)
+    }
+
+    // 抽屜是另一個視窗，挑選器在抽屜外抓的鍵盤控制器收不到這個視窗的鍵盤；收鍵盤要由框自己做
+    @Test fun 搜尋框_鍵盤完成鍵_呼叫onDone之後也收起鍵盤() {
+        var hidden = 0
+        val keyboard = object : SoftwareKeyboardController {
+            override fun show() {}
+            override fun hide() { hidden++ }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                VideoshotTheme {
+                    VsPickerSearchBox(emptyList(), ChipKind.PLACE, "加勒", {}, {}, "搜尋地點", onDone = { done++ })
+                }
+            }
+        }
+        compose.onNode(hasSetTextAction()).performImeAction()
+        assertEquals(1, done)
+        assertEquals(1, hidden)
     }
 }
