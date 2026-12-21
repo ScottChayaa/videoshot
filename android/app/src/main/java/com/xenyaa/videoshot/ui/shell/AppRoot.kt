@@ -52,7 +52,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -1322,14 +1321,8 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                             )
                         }
                         else -> {
-                            // hero 背景：照片分頁最上面那一張；張數變了（新增、刪除）就重抓
-                            val cover by produceState<ImageBitmap?>(null, accountState.stats.totalShots) {
-                                value = container.libraryRepo.homeFeed(after = null, limit = 1).items.firstOrNull()
-                                    ?.let { container.thumbLoader.load(it) }
-                            }
                             AccountScreen(
                                 state = accountState,
-                                cover = cover,
                                 onOpenSection = { nav = nav.push(Dest.AccountSetting(it)) },
                                 onOpenStat = { nav = nav.select(Tab.HOME) },
                             )
