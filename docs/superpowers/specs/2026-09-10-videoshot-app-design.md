@@ -329,8 +329,8 @@ videoshot/
 | `VsTagChip`、`ChipKind` | 標籤小膠囊，帶種類圖示與種類色（只有兩種：地點＝定位針、綠松 `#0EA5B7`；標籤＝`#`、漂流木棕 `#8C6D46`（比主色安靜，一冷一暖分得開；2026-10-25 隨夕陽海灘色系定案），標籤不分種類，2026-10-23）；**沒選的一律是文字色 4% 半透明的中性底、無框**（一般與迷你尺寸都是，2026-10-12；主色只留給「已選」）；可點的分**動作型**（預設，當按鈕）與**切換型**（`isToggle`，帶選取語意，選取時變主色實心＋白字）。Lightbox 的深色底另用白色 12% 半透明（同一條規則的深色版，見第六節） |
 | `VsButton`、`VsIconButton`、`VsToolbarPill` | 按鈕（主要／次要／純文字／破壞性）、只有圖示的方形按鈕（跟文字按鈕同高，例如取圖第二步的【全選】【截圖】）與工具列小按鈕；紅色只給破壞性 |
 | `VsListRow`、`VsSettingGroup`、`VsSettingNote`、`VsRadioRow`、`VsStepper`、`VsSelectField` | 清單列與設定頁元件組（帳號頁與其子畫面一律用它們；群組內列與列之間的分隔線是一個實體像素） |
-| `VsSearchTopBar`、`VsClearQueryButton` | 頂欄的搜尋模式（整條頂欄換成 Dense 搜尋框＋【取消】，同高、分隔線跟著頂欄（相簿不畫））與搜尋框裡的【✕】；相簿清單用 |
-| `VsTextField`、`VsEmptyState`、`VsActionDock`、`VsStepIndicator`、`VsUnderlineTabs` | 輸入欄、空狀態、底部動作列（自動避開系統導覽列與鍵盤；跟底部導覽同高）、步驟條（2026-10-13 起取圖精靈不再使用，元件留在元件總覽頁）、底線分頁 |
+| `VsSearchTopBar`、`VsClearQueryButton` | 頂欄的搜尋模式（整條頂欄換成搜尋框（一般的 `VsTextField`）＋【取消】，同高、分隔線跟著頂欄（相簿不畫））與搜尋框裡的【✕】；相簿清單用 |
+| `VsTextField`、`VsEmptyState`、`VsActionDock`、`VsStepIndicator`、`VsUnderlineTabs` | 輸入欄（單行一律高 48dp、字級 17，跟 `VsDateField`、`VsSelectField`、`VsPickerSearchBox` 同高，2026-12-21 統一；新增／重新命名相簿的對話框也用它）、空狀態、底部動作列（自動避開系統導覽列與鍵盤；跟底部導覽同高）、步驟條（2026-10-13 起取圖精靈不再使用，元件留在元件總覽頁）、底線分頁 |
 | `VsBottomSheet` | **全 app 的底部抽屜一律用它**（不直接用 Material 的 `ModalBottomSheet`）：底色與拖曳把手統一。抽屜頂部的距離（把手上 12、下 4dp，Material 預設上下各 22dp）只在 `VsBottomSheet.kt` 的 `SheetDragHandleTop`／`SheetDragHandleBottom` 調 |
 | `VsSheetHeader`、`VsTextAction` | 底部抽屜的標題列（固定 48dp，左右有沒有按鈕都一樣高，左邊可放返回鈕，下面一條一個實體像素的分隔線）、文字樣式的動作鈕（能按時主色＋底線，不能按時灰字） |
 | `VsPickerSearchBox`、`VsOptionRow`、`VsCreateOptionRow`、`VsRemovableTag` | 選單（首頁篩選、地點與標籤選擇器，2026-12-18）：搜尋框（已選的項目以可點掉的膠囊放在框裡，後面接著打字）、一列一個選項（高 56dp、整列可點；多選是圓角方形勾勾、單選是圓形，選取時藍底白勾；搜尋字符合的片段加粗）、最上面的「新增「某某」」列 |

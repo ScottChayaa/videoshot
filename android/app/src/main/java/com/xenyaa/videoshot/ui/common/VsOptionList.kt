@@ -159,7 +159,7 @@ fun VsPickerSearchBox(
     FlowRow(
         modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = OptionRowHeight)
+            .defaultMinSize(minHeight = AppTheme.spacing.field)
             .background(colors.surface, shape)
             .border(1.dp, if (focused) colors.accent else colors.borderStrong, shape)
             .padding(horizontal = AppTheme.spacing.s3),

@@ -39,7 +39,6 @@ import com.xenyaa.videoshot.ui.common.VsSkeletonBlock
 import com.xenyaa.videoshot.ui.common.VsSheetHeader
 import com.xenyaa.videoshot.ui.common.VsTextAction
 import com.xenyaa.videoshot.ui.common.PillStyle
-import com.xenyaa.videoshot.ui.common.TextFieldSize
 import com.xenyaa.videoshot.ui.common.TopBarNav
 import com.xenyaa.videoshot.ui.common.TopBarTitle
 import com.xenyaa.videoshot.ui.common.TopBarIconButton
@@ -280,10 +279,9 @@ private fun TextFieldSection() = Section("輸入欄") {
         supporting = "留空就不寫入",
     )
     var dense by remember { mutableStateOf("加勒比海") }
-    VsTextField(dense, { dense = it }, label = "地點", labelAccent = true, size = TextFieldSize.Dense)
+    VsTextField(dense, { dense = it }, label = "地點", labelAccent = true)
     VsTextField(
         "", {}, label = "描述", placeholder = "〈多個值〉", mixedPlaceholder = true,
-        size = TextFieldSize.Dense,
     )
     var bad by remember { mutableStateOf("12:99") }
     VsTextField(bad, { bad = it }, label = "時間", isError = true, supporting = "格式不對，請輸入 mm:ss")

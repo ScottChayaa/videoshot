@@ -53,8 +53,8 @@ fun VsSelectField(label: String, value: String, onClick: () -> Unit, modifier: M
                 .semantics { contentDescription = "$label：$value" }
                 .background(AppTheme.colors.surface, shape)
                 .border(1.dp, AppTheme.colors.borderStrong, shape)
-                .defaultMinSize(minHeight = AppTheme.spacing.tap)
-                .padding(AppTheme.spacing.s3),
+                .defaultMinSize(minHeight = AppTheme.spacing.field)
+                .padding(horizontal = AppTheme.spacing.s3, vertical = AppTheme.spacing.s2),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
         ) {

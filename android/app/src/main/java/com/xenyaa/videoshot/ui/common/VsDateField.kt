@@ -60,10 +60,8 @@ fun VsDateField(
     modifier: Modifier = Modifier,
     mixed: Boolean = false,
     labelAccent: Boolean? = null,
-    size: TextFieldSize = TextFieldSize.Regular,
 ) {
     val colors = AppTheme.colors
-    val dense = size == TextFieldSize.Dense
     val shape = RoundedCornerShape(AppTheme.radii.sm)
     val shown = if (mixed) MIXED_TEXT else chineseDate(value)
     var picking by remember { mutableStateOf(false) }
@@ -77,18 +75,17 @@ fun VsDateField(
                 .clickable(role = Role.Button) { picking = true }
                 // 上方的標籤文字已在這裡唸過，整格唸「時間：2026年8月3日」
                 .semantics { contentDescription = "$label：$shown" }
-                .background(if (dense) colors.surface2 else colors.surface, shape)
-                .border(1.dp, if (dense) colors.border else colors.borderStrong, shape)
-                .defaultMinSize(minHeight = AppTheme.spacing.tap)
-                .padding(horizontal = AppTheme.spacing.s3, vertical = if (dense) AppTheme.spacing.s2 else AppTheme.spacing.s3),
+                .background(colors.surface, shape)
+                .border(1.dp, colors.borderStrong, shape)
+                .defaultMinSize(minHeight = AppTheme.spacing.field)
+                .padding(horizontal = AppTheme.spacing.s3, vertical = AppTheme.spacing.s2),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
         ) {
-            val textStyle = if (dense) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
             Text(
                 shown,
                 Modifier.weight(1f).clearAndSetSemantics {},
-                style = textStyle.copy(
+                style = MaterialTheme.typography.bodyLarge.copy(
                     color = if (mixed) colors.textDim else colors.text,
                     fontStyle = if (mixed) FontStyle.Italic else FontStyle.Normal,
                 ),

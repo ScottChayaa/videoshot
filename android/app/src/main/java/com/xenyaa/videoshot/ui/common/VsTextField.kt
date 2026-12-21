@@ -43,9 +43,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.xenyaa.videoshot.ui.theme.AppTheme
 
-/** [Regular]＝原型 `.wz-field`（精靈的單欄輸入）；[Dense]＝`.meta-drawer .field`（批次編輯的緊湊欄位）。 */
-enum class TextFieldSize { Regular, Dense }
-
 /**
  * 共用輸入欄（原型 `.wz-field`、`.meta-drawer .field`）。
  *
@@ -74,7 +71,6 @@ fun VsTextField(
     mixedPlaceholder: Boolean = false,
     isError: Boolean = false,
     enabled: Boolean = true,
-    size: TextFieldSize = TextFieldSize.Regular,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     semanticLabel: String? = label,
@@ -86,16 +82,13 @@ fun VsTextField(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
-    val dense = size == TextFieldSize.Dense
     val shape = RoundedCornerShape(AppTheme.radii.sm)
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val textStyle = (if (dense) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge)
-        .copy(color = colors.text)
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text)
     val line = when {
         isError -> colors.warn
         focused -> colors.accent
-        dense -> colors.border
         else -> colors.borderStrong
     }
     val ring = colors.accentWeak
@@ -136,10 +129,10 @@ fun VsTextField(
                                 )
                             }
                         }
-                        .background(if (dense) colors.surface2 else colors.surface, shape)
+                        .background(colors.surface, shape)
                         .border(1.dp, line, shape)
-                        // 觸控區至少 44dp（Dense 的內容只有 38dp 高）
-                        .defaultMinSize(minHeight = AppTheme.spacing.tap),
+                        // 單行跟日期欄、下拉欄一樣高（[Spacing.field]），多行再長高
+                        .defaultMinSize(minHeight = AppTheme.spacing.field),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     // 右側按鈕（[trailing]）在內距外面，跟欄位一樣高，觸控區才撐得到 44dp
@@ -148,8 +141,8 @@ fun VsTextField(
                             Modifier.weight(1f).padding(
                                 start = AppTheme.spacing.s3,
                                 end = if (trailing != null) 0.dp else AppTheme.spacing.s3,
-                                top = if (dense) AppTheme.spacing.s2 else AppTheme.spacing.s3,
-                                bottom = if (dense) AppTheme.spacing.s2 else AppTheme.spacing.s3,
+                                top = AppTheme.spacing.s2,
+                                bottom = AppTheme.spacing.s2,
                             ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),

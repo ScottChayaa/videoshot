@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import com.xenyaa.videoshot.ui.common.VsBottomSheet
+import com.xenyaa.videoshot.ui.common.VsTextField
 import com.xenyaa.videoshot.ui.theme.AppTheme
 
 /**
@@ -51,17 +49,12 @@ fun FolderNameDialog(
                 style = MaterialTheme.typography.titleMedium,
                 color = AppTheme.colors.text,
             )
-            OutlinedTextField(
+            VsTextField(
                 value = editor.name,
                 onValueChange = onName,
-                singleLine = true,
                 isError = editor.error != null,
-                // 顏色不寫死：isError=true 讓 Material3 自己解到 error token
-                // （Theme.kt 已經把 error 對到 danger），跟 ShotEditSheet 的時間欄位同一個作法
-                supportingText = editor.error?.let { { Text(it) } },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = "相簿名稱" },
+                supporting = editor.error,
+                semanticLabel = "相簿名稱",
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("取消") }
