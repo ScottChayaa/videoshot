@@ -42,7 +42,7 @@ fun GeminiKeyScreen(
     Column(modifier.fillMaxSize()) {
         AccountSettingHeader("查詢", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = AppTheme.spacing.s4)) {
-            VsSettingGroup {
+            VsSettingGroup(topLine = false) {
                 Column(
                     Modifier.padding(horizontal = AppTheme.spacing.s4, vertical = AppTheme.spacing.s3),
                     verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.s3),

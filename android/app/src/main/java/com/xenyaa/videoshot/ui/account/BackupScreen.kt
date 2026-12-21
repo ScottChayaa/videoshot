@@ -55,7 +55,7 @@ fun BackupScreen(
         AccountSettingHeader("備份", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             if (linkedAccount == null) {
-                VsSettingGroup {
+                VsSettingGroup(topLine = false) {
                     Column(
                         Modifier.padding(horizontal = AppTheme.spacing.s4, vertical = AppTheme.spacing.s3),
                         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.s3),
@@ -70,7 +70,7 @@ fun BackupScreen(
                     }
                 }
             } else {
-                VsSettingGroup {
+                VsSettingGroup(topLine = false) {
                     VsListRow(
                         title = "已連結：${linkedAccount.displayName}（${linkedAccount.email}）",
                         subtitle = "上次備份：${lastBackupLabel(lastBackupAtEpochSec, nowEpochSec)}",

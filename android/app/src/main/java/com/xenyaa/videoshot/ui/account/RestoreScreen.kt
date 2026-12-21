@@ -57,7 +57,7 @@ fun RestoreScreen(
                 }
             } else {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    VsSettingGroup {
+                    VsSettingGroup(topLine = false) {
                         step.backups.forEachIndexed { index, backup ->
                             if (index > 0) VsSettingDivider()
                             BackupRow(backup, onClick = { onPick(backup) })

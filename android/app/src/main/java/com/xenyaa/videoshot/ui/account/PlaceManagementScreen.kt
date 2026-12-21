@@ -48,7 +48,7 @@ fun PlaceManagementScreen(
             FolderErrorRow(message = state.error, onRetry = onRetry)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            VsSettingGroup(title = "全部地點（${state.places.size}）") {
+            VsSettingGroup(title = "全部地點（${state.places.size}）", topLine = state.error != null) {
                 state.places.forEachIndexed { index, place ->
                     if (index > 0) VsSettingDivider()
                     VsListRow(

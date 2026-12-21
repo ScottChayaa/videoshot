@@ -33,7 +33,7 @@ fun CaptureSettingScreen(
     Column(modifier.fillMaxSize()) {
         AccountSettingHeader("取圖", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            VsSettingGroup(title = "過濾相似強度") {
+            VsSettingGroup(title = "過濾相似強度", topLine = false) {
                 // 單選列整列可點、Role.RadioButton、selected 進語意(VsRadioRow);
                 // 外層 selectableGroup 讓 TalkBack 把三列當成同一組單選。
                 Column(Modifier.selectableGroup()) {

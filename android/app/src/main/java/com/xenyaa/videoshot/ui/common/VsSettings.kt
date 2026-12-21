@@ -47,6 +47,8 @@ private val LocalSettingDivided = compositionLocalOf { true }
 /**
  * 設定頁的列群組（原型 `.set-group`）：`surface` 底、上下各 1dp `border`、群組下方留 24。
  * [title] 是群組小標（13 Medium `textDim`，內距 12/16/4）。
+ * [topLine] 為 `false` 時不畫上框線：群組緊貼在頂列下面時，頂列自己的底線就是它的上框線，
+ * 兩條疊在一起會變成一條粗線（2026-12-21 scott）。
  *
  * 列與列之間的分隔線由呼叫端在列之間放 [VsSettingDivider]；[divided] 為 `false` 時
  * 群組裡的 [VsSettingDivider] 全部不畫（原型沒有 `.split` 的群組）。
@@ -56,11 +58,12 @@ fun VsSettingGroup(
     modifier: Modifier = Modifier,
     title: String? = null,
     divided: Boolean = true,
+    topLine: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxWidth().padding(bottom = AppTheme.spacing.s5)) {
         Column(Modifier.fillMaxWidth().background(AppTheme.colors.surface)) {
-            HorizontalDivider(thickness = 1.dp, color = AppTheme.colors.border)
+            if (topLine) HorizontalDivider(thickness = 1.dp, color = AppTheme.colors.border)
             if (title != null) {
                 Text(
                     title,

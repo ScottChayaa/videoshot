@@ -53,7 +53,7 @@ fun TagManagementScreen(
         }
         // 標籤數量是個人圖庫的量級（數十到數百），清單放在 VsSettingGroup 裡跟著整頁一起捲動
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            VsSettingGroup(title = "全部標籤（${state.tags.size}）") {
+            VsSettingGroup(title = "全部標籤（${state.tags.size}）", topLine = state.error != null) {
                 state.tags.forEachIndexed { index, tag ->
                     if (index > 0) VsSettingDivider()
                     TagRow(tag, onClick = { onOpenEditor(tag) })
