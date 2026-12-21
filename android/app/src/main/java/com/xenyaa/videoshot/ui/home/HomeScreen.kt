@@ -8,6 +8,10 @@ import com.xenyaa.videoshot.ui.common.TopBarNav
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.drawWithContent
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.MaterialTheme
@@ -240,6 +245,10 @@ fun HomeScreen(
                             )
                         }
 
+                        is HomeSlot.Gap -> item(key = slot.key, span = { GridItemSpan(maxLineSpan) }, contentType = "gap") {
+                            Spacer(Modifier.height(MonthGap))
+                        }
+
                         // 正方形、直角、focusRing、Role.Button 與「開啟」都在 ThumbTile 裡
                         // （真的是按鈕：鍵盤與輔助技術都到得了，手冊 §二最後一條）
                         is HomeSlot.Tile -> item(key = slot.key, contentType = "tile") {
@@ -380,6 +389,15 @@ private fun HomeErrorRow(message: String, onRetry: () -> Unit) {
  */
 private val HeaderShadowHeight = 10.dp
 
+/** 小膠囊列捲不下時，左右兩端淡出的寬度 */
+private val EdgeFadeWidth = 32.dp
+
+/** 上個月最後一列縮圖到下個月標題之間多留的空白 */
+private val MonthGap = 16.dp
+
+/** 標籤列往上收進月份標題底下的距離：只收膠囊外的透明觸控區，膠囊本身不被標題的底色蓋住 */
+private val FacetRowTuck = 8.dp
+
 @Composable
 private fun MonthHeader(label: String, places: List<MonthFacet>, stuck: Boolean, onFacetClick: (MonthFacet) -> Unit) {
     val shadowAlpha by animateFloatAsState(if (stuck) 1f else 0f, label = "monthHeaderShadow")
@@ -417,11 +435,13 @@ private fun MonthHeader(label: String, places: List<MonthFacet>, stuck: Boolean,
             modifier = Modifier.padding(start = AppTheme.spacing.s3, end = AppTheme.spacing.s2),
         )
         if (places.isNotEmpty()) {
+            val scroll = rememberScrollState()
             Row(
                 // 右邊 12 放在捲動內容裡：靜止時跟螢幕右緣留白，捲動時小膠囊仍可捲到螢幕邊緣
                 Modifier
                     .weight(1f)
-                    .horizontalScroll(rememberScrollState())
+                    .edgeFade(scroll)
+                    .horizontalScroll(scroll)
                     .padding(end = AppTheme.spacing.s3),
                 horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
                 verticalAlignment = Alignment.CenterVertically,
@@ -438,16 +458,58 @@ private fun MonthHeader(label: String, places: List<MonthFacet>, stuck: Boolean,
  */
 @Composable
 private fun MonthFacetRow(facets: List<MonthFacet>, onClick: (MonthFacet) -> Unit) {
+    val scroll = rememberScrollState()
+    // 這一列除了膠囊的觸控區，底下還有 4 的內距：算透明區時一起扣掉
+    val nonTouch = with(LocalDensity.current) {
+        MaterialTheme.typography.bodySmall.lineHeight.toPx() + 3 * AppTheme.spacing.s1.toPx()
+    }
     Row(
         // 左右 12 放在捲動內容裡：靜止時跟月份標題對齊，捲動時小膠囊仍可捲到螢幕邊緣
         Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
+            // 膠囊外有 44dp 高的透明觸控區，標題與膠囊之間看起來空太多：整列往上收，收的量不超過透明的部分
+            // （大字級時膠囊變高、透明區變小，收得也少）。版面高度跟著扣掉，縮圖一起往上靠
+            .layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                val tuck = ((p.height - nonTouch) / 2).toInt().coerceIn(0, FacetRowTuck.roundToPx())
+                layout(p.width, p.height - tuck) { p.place(0, -tuck) }
+            }
+            .edgeFade(scroll)
+            .horizontalScroll(scroll)
             .padding(start = AppTheme.spacing.s3, end = AppTheme.spacing.s3, bottom = AppTheme.spacing.s1),
         horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FacetChips(facets, onClick)
+    }
+}
+
+/**
+ * 橫向捲動的小膠囊列兩端淡出成底色：哪一邊還捲得動就淡出哪一邊，看得出那邊還有、不像被切掉；捲到底就收起來。
+ * 要接在 `horizontalScroll` 前面，淡出才會固定在看得到的範圍兩端、不跟著內容捲走。
+ */
+@Composable
+private fun Modifier.edgeFade(scroll: ScrollState): Modifier {
+    // 動畫值只在繪製階段讀，捲動與淡入淡出不觸發重組
+    val start = animateFloatAsState(if (scroll.canScrollBackward) 1f else 0f, label = "edgeFadeStart")
+    val end = animateFloatAsState(if (scroll.canScrollForward) 1f else 0f, label = "edgeFadeEnd")
+    val bg = AppTheme.colors.bg
+    return drawWithContent {
+        drawContent()
+        val w = EdgeFadeWidth.toPx()
+        if (start.value > 0f) {
+            drawRect(
+                Brush.horizontalGradient(listOf(bg.copy(alpha = start.value), Color.Transparent), startX = 0f, endX = w),
+                size = Size(w, size.height),
+            )
+        }
+        if (end.value > 0f) {
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Transparent, bg.copy(alpha = end.value)), startX = size.width - w, endX = size.width),
+                topLeft = Offset(size.width - w, 0f),
+                size = Size(w, size.height),
+            )
+        }
     }
 }
 

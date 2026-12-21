@@ -100,7 +100,10 @@ object HomeStore {
     fun slots(state: HomeState): List<HomeSlot> {
         val out = mutableListOf<HomeSlot>()
         var index = 0
+        var previous: String? = null
         for (group in groups(state)) {
+            if (previous != null) out += HomeSlot.Gap(previous)
+            previous = group.month
             out += HomeSlot.Header(group.month, group.label)
             if (state.filter.isEmpty && state.facets[group.month].orEmpty().any { !it.isPlace }) out += HomeSlot.Facets(group.month)
             for (shot in group.items) {
@@ -133,6 +136,11 @@ sealed interface HomeSlot {
     /** 該月地點以外的標籤（地點在 [Header] 那一列） */
     data class Facets(override val month: String) : HomeSlot {
         override val key: String get() = "f-$month"
+    }
+
+    /** 月與月之間的空白，讓下個月的標題不要貼著上個月的縮圖；算在上個月（它還吸在頂端） */
+    data class Gap(override val month: String) : HomeSlot {
+        override val key: String get() = "g-$month"
     }
 
     /** @param index 這張圖在 [HomeState.items] 裡的位置 —— Lightbox 從這個位置開始 */

@@ -100,8 +100,8 @@ class HomeStoreTest {
         )
         val slots = HomeStore.slots(loaded)
         assertEquals(
-            // 2026-01 只有地點，地點已經在標題列裡，不另起第二列
-            listOf("h-2026-03", "f-2026-03", "t-3", "t-2", "h-2026-01", "t-1"),
+            // 2026-01 只有地點，地點已經在標題列裡，不另起第二列；月與月之間有一格空白（第一個月上面沒有）
+            listOf("h-2026-03", "f-2026-03", "t-3", "t-2", "g-2026-03", "h-2026-01", "t-1"),
             slots.map { it.key },
         )
         assertEquals(listOf(0, 1, 2), slots.filterIsInstance<HomeSlot.Tile>().map { it.index })
@@ -120,7 +120,7 @@ class HomeStoreTest {
             Page(listOf(row(3, "2026-03-05"), row(1, "2026-01-09")), null),
         )
         val slots = HomeStore.slots(loaded)
-        assertEquals(listOf("2026-03", "2026-03", "2026-03", "2026-01", "2026-01"), slots.map { it.month })
+        assertEquals(listOf("2026-03", "2026-03", "2026-03", "2026-03", "2026-01", "2026-01"), slots.map { it.month })
     }
 
     @Test
@@ -131,7 +131,7 @@ class HomeStoreTest {
         )
         val slots = HomeStore.slots(loaded)
         assertEquals(0, HomeStore.headerIndexOf(slots, "2026-03"))
-        assertEquals(2, HomeStore.headerIndexOf(slots, "2026-01"))
+        assertEquals(3, HomeStore.headerIndexOf(slots, "2026-01"))
         assertEquals(null, HomeStore.headerIndexOf(slots, "2025-05"))
     }
 
