@@ -48,6 +48,21 @@ class PaletteTest {
         }
     }
 
+    /**
+     * 已選標記（左上圓底白勾）疊在照片上：最暗的照片上也要看得見圓，圓上的白勾也要看得見。
+     * 非文字的圖形用 3:1（WCAG 1.4.11）；主色深的色系若拿主色當已選色，暗照片上會整個消失。
+     */
+    @Test
+    fun 已選標記在暗照片上看得見_白勾在標記上看得見() {
+        for (spec in Palettes.ALL) {
+            val mark = rgb(spec.palette.selectedMark)
+            val onBlack = contrastRatio(mark, 0x000000)
+            assertTrue("${spec.id} 的已選標記對黑色照片只有 ${"%.2f".format(onBlack)}:1", onBlack >= 3.0)
+            val check = contrastRatio(0xFFFFFF, mark)
+            assertTrue("${spec.id} 的白勾對已選標記只有 ${"%.2f".format(check)}:1", check >= 3.0)
+        }
+    }
+
     /** Lightbox 的底是**不透明**的（規格第六節、手冊 §三第一條），alpha 必須是 1。 */
     @Test
     fun Lightbox_的底不透明() {

@@ -45,7 +45,8 @@ private val Colors = Palette(
     lightboxBg = Color(0xFF0A0A0B),
     focusRing = Color(0x8C2D2D33),
 
-    selectedMark = Color(0xFF1A73E8),
+    // 已選的勾＝亮藍（iOS 系統藍）：跟主色同色的深海藍疊在暗照片上看不見
+    selectedMark = Color(0xFF0A84FF),
     doneMark = Color(0xFF16A34A),
     playerProgress = Color(0xFFFFFFFF),
     playingFrame = Color(0xFFFFD23F),
