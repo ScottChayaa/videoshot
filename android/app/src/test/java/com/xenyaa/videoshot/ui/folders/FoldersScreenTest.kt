@@ -193,6 +193,13 @@ class FoldersScreenTest {
     }
 
     @Test
+    fun 新增相簿的名稱欄有提示字() {
+        show(FoldersState(cards = emptyList()))
+        compose.onNodeWithText("新增相簿").performClick()
+        compose.onNodeWithText("輸入相簿名稱").assertIsDisplayed()
+    }
+
+    @Test
     fun 篩掉光了給的是清除篩選() {
         show(FoldersState(cards = listOf(card(1, "旅行")), searching = true, query = "找不到的"))
         compose.onNodeWithText("沒有符合的相簿").assertIsDisplayed()

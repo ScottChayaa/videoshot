@@ -52,6 +52,7 @@ fun FolderNameDialog(
             VsTextField(
                 value = editor.name,
                 onValueChange = onName,
+                placeholder = "輸入相簿名稱",
                 isError = editor.error != null,
                 supporting = editor.error,
                 semanticLabel = "相簿名稱",
