@@ -48,6 +48,8 @@ fun AppShell(
      * 只改 Scaffold 的參數值，不改內容區的組合結構——否則裡面的 WebView 會被重建、影片從頭載入。
      */
     fullscreen: Boolean = false,
+    /** true＝內容畫到狀態列下面、不墊狀態列高度（帳號首頁的色塊 hero 自己讓開狀態列）。 */
+    behindStatusBar: Boolean = false,
     content: @Composable (Tab) -> Unit,
 ) {
     if (nav.tab == Tab.CAPTURE) {
@@ -66,6 +68,8 @@ fun AppShell(
         bottomBar = { if (showBottomNav) VsBottomNav(current = nav.tab, onSelect = onSelectTab, accountInitial = accountInitial, accountAvatar = accountAvatar, clipBadge = clipBadge) },
         contentWindowInsets = if (fullscreen) {
             WindowInsets(0)
+        } else if (behindStatusBar) {
+            ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + if (showBottomNav) WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal)
         } else if (showBottomNav) {
             ScaffoldDefaults.contentWindowInsets
         } else {

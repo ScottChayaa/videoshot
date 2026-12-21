@@ -1025,6 +1025,7 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
             clipBadge = clipBadge,
             // 照片頁、相簿畫面、封存相簿畫面多選時藏起底部導覽，由各自畫面的動作列取代
             fullscreen = fullscreen.active,
+            behindStatusBar = nav.tab == Tab.ACCOUNT && nav.current == Dest.Root,
             showBottomNav = !fullscreen.active && !(
                 (nav.tab == Tab.HOME && nav.current == Dest.Root && homeSelection.isNotEmpty()) ||
                     (nav.tab == Tab.FOLDERS && (nav.current == Dest.Root || nav.current == Dest.ArchivedFolders) &&

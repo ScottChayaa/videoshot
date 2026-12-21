@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.ui.account
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +20,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +73,8 @@ import androidx.compose.ui.layout.ContentScale
 /**
  * 帳號頁首畫面：hero ＋ 跨在下緣的三格統計卡 ＋ 七格選單（規格第九節「版面」）。
  * 沒有頂列（2026-11-14 拿掉）；hero 是色系的 hero1→hero2 漸層色塊，統計卡跨在它的下緣。
+ * 色塊延伸到狀態列下面（外殼在帳號首頁不墊狀態列高度），色塊還在狀態列下面時狀態列圖示換白；
+ * 往下捲到色塊離開狀態列，圖示變回深色、狀態列墊一條頁面底色，捲動的內容不會跟圖示疊在一起。
  *
  * hero 依 `state.linkedAccount` 分支：未連結時顯示「尚未設定備份」，已連結時顯示帳號
  * 名稱與 Email（階段 12）。未連結時整塊內容列可點、已連結時 Email 那行可點，開的都是同一個 `AccountSection.BACKUP`。
@@ -69,9 +86,23 @@ fun AccountScreen(
     onOpenStat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth()) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            item { AccountHero(state, onOpenSection) }
+    val listState = rememberLazyListState()
+    var heroHeight by remember { mutableIntStateOf(0) }
+    val statusBarHeight = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val heroUnderStatusBar by remember(statusBarHeight) {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < heroHeight - statusBarHeight }
+    }
+    val view = LocalView.current
+    DisposableEffect(view, heroUnderStatusBar) {
+        val controller = (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
+        if (!heroUnderStatusBar || controller == null) return@DisposableEffect onDispose {}
+        val wasLight = controller.isAppearanceLightStatusBars
+        controller.isAppearanceLightStatusBars = false
+        onDispose { controller.isAppearanceLightStatusBars = wasLight }
+    }
+    Box(modifier.fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            item { AccountHero(state, onOpenSection, Modifier.onSizeChanged { heroHeight = it.height }) }
             item { StatCard(state.stats, onOpenStat) }
             item {
                 VsSettingGroup(divided = true) {
@@ -127,6 +158,9 @@ fun AccountScreen(
                 }
             }
         }
+        if (!heroUnderStatusBar) {
+            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(AppTheme.colors.bg))
+        }
     }
 }
 
@@ -138,11 +172,11 @@ fun AccountScreen(
  * 沒連結時整塊內容列可點（進備份子畫面）；已連結時維持只有 Email 那行可點。不做登出（app 沒有登入）。
  */
 @Composable
-private fun AccountHero(state: AccountState, onOpenSection: (AccountSection) -> Unit) {
+private fun AccountHero(state: AccountState, onOpenSection: (AccountSection) -> Unit, modifier: Modifier = Modifier) {
     val linked = state.linkedAccount
     val openBackup = { onOpenSection(AccountSection.BACKUP) }
-    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(AppTheme.colors.hero1, AppTheme.colors.hero2)))) {
-        Box(Modifier.fillMaxWidth().padding(top = AppTheme.spacing.s5, bottom = AppTheme.spacing.s6 + AppTheme.spacing.s2)) {
+    Box(modifier.fillMaxWidth().background(Brush.linearGradient(listOf(AppTheme.colors.hero1, AppTheme.colors.hero2)))) {
+        Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = AppTheme.spacing.s5, bottom = AppTheme.spacing.s6 + AppTheme.spacing.s2)) {
             val rowModifier = Modifier.fillMaxWidth().let {
                 if (linked == null) it.focusRing(RoundedCornerShape(AppTheme.radii.md)).clickable(role = Role.Button, onClick = openBackup) else it
             }
