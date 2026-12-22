@@ -55,6 +55,13 @@ data class Palette(
     val lightboxBg: Color,
     val focusRing: Color,
 
+    // ── 種類 ──
+    /**
+     * 地點與標籤小膠囊的圖示色（兩者同色，靠地圖針／`#` 分辨）。
+     * 2026-12-20 從固定的 `KindColors` 移進色系：地點與標籤同色後已不是「辨識種類」的編碼，跟著色系走才配得起來。
+     */
+    val kind: Color,
+
     // ── 選取 ──
     /** 已選標記（左上白邊圓＋白勾）的底色。不跟主色走：主色深的色系疊在照片上不明顯。 */
     val selectedMark: Color,
@@ -64,8 +71,6 @@ data class Palette(
     // ── 播放器 ──
     /** 進度條已播放的部分與把手。畫在影片上，不跟主色走：主色深的色系在影片上會看不見。 */
     val playerProgress: Color,
-    /** 取圖第二步縮圖牆上「播放器目前播到這一格」的外框。不跟主色走：主色深的色系疊在照片上看不出來。 */
-    val playingFrame: Color,
 )
 
 /**

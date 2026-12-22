@@ -4,7 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +53,7 @@ import com.xenyaa.videoshot.ui.common.VsFieldButton
 import com.xenyaa.videoshot.ui.common.VsButton
 import com.xenyaa.videoshot.ui.common.VsSkeletonBlock
 import com.xenyaa.videoshot.ui.thumb.ThumbGridGap
+import com.xenyaa.videoshot.ui.common.VsNeonFrame
 import com.xenyaa.videoshot.ui.common.VsSelectedBadge
 import com.xenyaa.videoshot.ui.icons.VsIcons
 import com.xenyaa.videoshot.ui.theme.AppTheme
@@ -305,9 +305,9 @@ private fun FrameCell(
         ) {
             FrameImage(bitmapFor, frameIndex, Modifier.fillMaxSize())
 
-            // 黃色外框＝播放器目前播到這一格（畫在格子內緣、疊在圖上）；選取只靠左上角打勾
+            // 流光框＝播放器目前播到這一格（畫在格子內緣、疊在圖上）；選取只靠左上角打勾
             if (playing) {
-                Box(Modifier.fillMaxSize().border(3.dp, AppTheme.colors.playingFrame, cellShape))
+                VsNeonFrame(Modifier.fillMaxSize())
             }
 
             if (selected) {

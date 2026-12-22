@@ -26,6 +26,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.xenyaa.videoshot.ui.common.ButtonVariant
@@ -49,6 +59,9 @@ import com.xenyaa.videoshot.ui.common.VsIconButton
 import com.xenyaa.videoshot.ui.common.VsEmptyState
 import com.xenyaa.videoshot.ui.common.VsFieldButton
 import com.xenyaa.videoshot.ui.common.VsListRow
+import com.xenyaa.videoshot.ui.common.VsNeonFrame
+import com.xenyaa.videoshot.ui.common.VsSelectedBadge
+import com.xenyaa.videoshot.ui.common.VsUnselectedBadge
 import com.xenyaa.videoshot.ui.common.VsRadioRow
 import com.xenyaa.videoshot.ui.common.VsSelectField
 import com.xenyaa.videoshot.ui.common.VsSettingDivider
@@ -80,6 +93,8 @@ fun ComponentCatalog(modifier: Modifier = Modifier, topBarActions: @Composable R
                 Modifier.fillMaxWidth().padding(AppTheme.spacing.s4),
                 verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.s4),
             ) {
+                PaletteSection()
+                PhotoMarkSection()
                 TopBarSection()
                 BottomNavSection()
                 ChipSection()
@@ -114,6 +129,59 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     Column(verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2)) {
         SectionTitle(title)
         content()
+    }
+}
+
+// 目前色系的主要顏色（右上角調色盤調主色時跟著換）
+@Composable
+private fun PaletteSection() = Section("配色") {
+    val c = AppTheme.colors
+    val swatches = listOf(
+        "底色" to c.bg, "卡片" to c.surface, "文字" to c.text, "次要字" to c.textDim,
+        "主色" to c.accent, "淡底" to c.accentWeak, "地點標籤" to c.kind, "已選" to c.selectedMark,
+        "刪除" to c.danger, "完成" to c.doneMark, "分隔線" to c.border, "頭像" to c.hero2,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2)) {
+        for ((name, color) in swatches) {
+            Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.fillMaxWidth().height(40.dp)
+                        .background(color, RoundedCornerShape(AppTheme.radii.sm))
+                        .border(1.dp, c.border, RoundedCornerShape(AppTheme.radii.sm)),
+                )
+                Text(name, style = MaterialTheme.typography.bodySmall, color = c.text, textAlign = TextAlign.Center)
+                Text(
+                    "#%06X".format(color.toArgb() and 0xFFFFFF),
+                    style = MaterialTheme.typography.bodySmall, color = c.textFaint,
+                )
+            }
+        }
+    }
+}
+
+/** 假照片：幾種顏色的漸層，看徽章與外框疊在照片上的樣子。 */
+private val FakePhotos = listOf(
+    0xFF3D6B8F to 0xFF9CC3D6, 0xFF7A5C3A to 0xFFE0B77E, 0xFF2F5A3A to 0xFFA8CF8A,
+    0xFF6A3A5C to 0xFFE49AB5, 0xFF8D6A2F to 0xFFF2D58A, 0xFF40404A to 0xFFA5A5B2,
+    0xFF5A2F2F to 0xFFE0907A, 0xFF2E3F69 to 0xFFC2C9EF, 0xFF283040 to 0xFF7C8AA8,
+).map { (a, b) -> Brush.linearGradient(listOf(Color(a), Color(b))) }
+
+// 取圖第二步縮圖牆：已選徽章、沒選的空圈（照片頁多選）、播放中那一格的流光框
+@Composable
+private fun PhotoMarkSection() = Section("縮圖上的標記") {
+    Column(Modifier.fillMaxWidth(0.6f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        for (r in 0 until 3) Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            for (col in 0 until 3) {
+                val i = r * 3 + col
+                Box(Modifier.weight(1f).aspectRatio(1f).background(FakePhotos[i])) {
+                    when (i) {
+                        0, 5 -> VsSelectedBadge(Modifier.align(Alignment.TopStart))
+                        2 -> VsUnselectedBadge(Modifier.align(Alignment.TopStart))
+                        4 -> VsNeonFrame(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -43,7 +43,7 @@ data class ManualCell(
  * @param ready 已經有圖可以畫的格號
  * @param kept 收斂後保留的格號（時間順序）
  * @param taken 先前已收藏過的格號 —— 灰＋鎖，點下去出提示而不是靜靜沒反應
- * @param playingFrame 播放器目前播到哪一格（主色外框，跟著播放進度走）
+ * @param playingFrame 播放器目前播到哪一格（流光框，跟著播放進度走）
  */
 data class Step2State(
     val plan: FramePlan,

@@ -50,10 +50,10 @@ val ClipPalette = Palette(
     lightboxBg = Color(0xFF000000),
     focusRing = Color(0x8CE8E8EA),
 
+    kind = Color(0xFF0EA5B7),
     selectedMark = Color(0xFF1A73E8),
     doneMark = Color(0xFF16A34A),
     playerProgress = Color(0xFFFFFFFF),
-    playingFrame = Color(0xFFFFD23F),
 )
 
 /** 剪輯專用、[Palette] 沒有的三個顏色。 */

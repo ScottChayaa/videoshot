@@ -5,32 +5,34 @@ import com.xenyaa.videoshot.ui.theme.Palette
 import com.xenyaa.videoshot.ui.theme.ThemeSpec
 
 /**
- * 預設色系（2026-11-08 起是中性灰階：灰白底＋炭黑主色；之前是「夕陽海灘」的深海藍、更早是靛藍）。
+ * 預設色系「霧白深海」（2026-12-21 起，依 12/15 定案的錄影鍵 V 與隱私權頁：霧白底＋深海藍字與主色，珊瑚紅只當地點／標籤圖示；
+ * 之前是中性灰階＋炭黑主色、「夕陽海灘」的深海藍、更早是靛藍）。範例頁 `mockups/palette/brand-2026-12.html`。
  * 檔名與 `id` 沿用靛藍時代的 `indigo`（`id` 存在 DataStore，不可改）。
  *
  * **要新增別的色系就複製這個檔案改色值**，然後在 `Palettes.ALL` 裡多列一行 —— 其他地方都不必動。
  */
 private val Colors = Palette(
-    // 中性灰白底（2026-11-08 前是帶一點暖的 #F5F4F1）
-    bg = Color(0xFFF4F4F5),
+    // 霧白底、薰衣草灰的線（同隱私權頁的 --mist／--sand）
+    bg = Color(0xFFF5F4F9),
     surface = Color(0xFFFFFFFF),
-    surface2 = Color(0xFFFAFAFA),
-    border = Color(0xFFE4E4E7),
-    borderStrong = Color(0xFFCBCBD0),
+    surface2 = Color(0xFFFAF9FC),
+    border = Color(0xFFE3E1EC),
+    borderStrong = Color(0xFFC9C6D6),
 
-    text = Color(0xFF1C1C21),
-    textDim = Color(0xFF4A4A52),
-    textFaint = Color(0xFF6B6B74),
+    // 深海藍的字（對底色 12.9:1），次要字同隱私權頁的 --muted
+    text = Color(0xFF1E2A4A),
+    textDim = Color(0xFF4A4F68),
+    textFaint = Color(0xFF646880),
 
-    // 主色＝炭黑
-    accent = Color(0xFF2D2D33),
+    // 主色＝深海藍（logo 底色）
+    accent = Color(0xFF1E2A4A),
     accentInk = Color(0xFFFFFFFF),
-    accentWeak = Color(0xFFEBEBEE),
-    accentLine = Color(0xFFBCBCBE),
+    accentWeak = Color(0xFFE8E7F1),
+    accentLine = Color(0xFFB9B7CC),
 
-    // 帳號頁頭像的漸層（頭像上是白色字母）
-    hero1 = Color(0xFF3A3A44),
-    hero2 = Color(0xFF6A6A78),
+    // 帳號頁頭像：深海藍 → 深紫，同 logo 底色（頭像上是白色字母）
+    hero1 = Color(0xFF1E2A4A),
+    hero2 = Color(0xFF3B1F4F),
 
     danger = Color(0xFFC62B48),
     dangerInk = Color(0xFFFFFFFF),
@@ -40,16 +42,17 @@ private val Colors = Palette(
     ok = Color(0xFF0F7B55),
     okWeak = Color(0xFFE2EFEB),
 
-    overlay = Color(0x6B1C1C21),
+    overlay = Color(0x6B1E2A4A),
     scrim = Color(0x9E000000),
     lightboxBg = Color(0xFF0A0A0B),
-    focusRing = Color(0x8C2D2D33),
+    focusRing = Color(0x8C1E2A4A),
 
+    // 地點／標籤圖示＝珊瑚紅（logo 錄影鍵在淺底的顏色；圖示對卡片 3.6:1）
+    kind = Color(0xFFE8590C),
     // 已選的勾＝亮藍（iOS 系統藍）：跟主色同色的深海藍疊在暗照片上看不見
     selectedMark = Color(0xFF0A84FF),
     doneMark = Color(0xFF16A34A),
     playerProgress = Color(0xFFFFFFFF),
-    playingFrame = Color(0xFFFFD23F),
 )
 
-val Indigo = ThemeSpec(id = "indigo", label = "夕陽海灘（預設）", palette = Colors)
+val Indigo = ThemeSpec(id = "indigo", label = "霧白深海（預設）", palette = Colors)

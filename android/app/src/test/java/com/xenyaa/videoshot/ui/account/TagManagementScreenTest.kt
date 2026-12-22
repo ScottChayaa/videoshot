@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performTextInput
 import com.xenyaa.videoshot.data.repo.model.TagUsage
 import com.xenyaa.videoshot.ui.testing.near
 import com.xenyaa.videoshot.ui.testing.pixelsAround
-import com.xenyaa.videoshot.ui.theme.KindColors
+import com.xenyaa.videoshot.ui.theme.Palettes
 import com.xenyaa.videoshot.ui.theme.VideoshotTheme
 import org.junit.Rule
 import org.junit.Test
@@ -191,7 +191,7 @@ class TagManagementScreenTest {
         showScreen(AccountState(tags = tags))
         val row = compose.pixelsAround(compose.onNodeWithText("阿明"), margin = 0)
         var n = 0
-        for (y in 0 until row.height) for (x in 0 until row.width) if (near(row[x, y], KindColors.tag, 0.05f)) n++
+        for (y in 0 until row.height) for (x in 0 until row.width) if (near(row[x, y], Palettes.DEFAULT.palette.kind, 0.05f)) n++
         assert(n > 0) { "標籤列應畫出標籤色的圖示" }
     }
 
