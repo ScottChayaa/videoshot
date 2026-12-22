@@ -468,8 +468,12 @@ fun ClipExportScreen(
 
             // 勾選框只在等待中、輸出中出現（上傳中以後 out.mp4 已經在傳或已刪，改了也沒用）
             if (inProgress) AutoUploadCheckbox(task.autoUpload, onAutoUploadChange)
+            // 還在跑的任務離開此頁也會繼續，【先離開】跟左上角返回一樣，放在手指搆得到的地方
             if (cancelKind != null) {
-                VsButton(cancelKind.buttonText, onClick = { confirmCancel = cancelKind }, variant = ButtonVariant.DangerQuiet)
+                Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2)) {
+                    VsButton("先離開", onClick = onBack)
+                    VsButton(cancelKind.buttonText, onClick = { confirmCancel = cancelKind }, variant = ButtonVariant.DangerQuiet)
+                }
             }
         }
     }

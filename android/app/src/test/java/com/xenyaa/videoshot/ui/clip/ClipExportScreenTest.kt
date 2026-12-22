@@ -17,6 +17,9 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -272,6 +275,23 @@ class ClipExportScreenTest {
 
         compose.onNodeWithContentDescription("返回").performClick()
         assertEquals(true, back)
+    }
+
+    @Test
+    fun 還在跑的任務有先離開_結束的沒有() {
+        val running = listOf(EditTaskState.QUEUED, EditTaskState.RENDERING, EditTaskState.UPLOADING, EditTaskState.WAITING_QUOTA, EditTaskState.PROCESSING)
+        var current by mutableStateOf(task(running.first(), videoId = "abc"))
+        var back = 0
+        compose.setContent {
+            VideoshotTheme { ClipExportScreen(current, loader, { back++ }, {}, {}, {}, {}) }
+        }
+        running.forEachIndexed { i, state ->
+            current = task(state, videoId = "abc")
+            compose.onNodeWithText("先離開").performClick()
+            assertEquals("$state", i + 1, back)
+        }
+        current = task(EditTaskState.RENDERED)
+        noNode("先離開")
     }
 
     // ── 上傳到 YouTube（階段 21）──

@@ -105,7 +105,7 @@ private fun VsButtonBase(
         ButtonVariant.Secondary -> Triple(c.surface, c.text, c.borderStrong)
         ButtonVariant.Quiet -> Triple(Color.Transparent, c.textDim, Color.Transparent)
         ButtonVariant.Danger -> Triple(c.danger, c.dangerInk, Color.Transparent)
-        ButtonVariant.DangerQuiet -> Triple(c.surface, c.danger, c.borderStrong)
+        ButtonVariant.DangerQuiet -> Triple(Color.Transparent, c.danger, c.danger)
     }
     // 淡化：顏色照停用的那一套，但 Button 仍是 enabled（按得下去、TalkBack 不唸「已停用」）
     val (bgShown, fgShown, lineShown) = if (dimmed) Triple(c.surface2, c.textFaint, c.border) else Triple(bg, fg, line)
