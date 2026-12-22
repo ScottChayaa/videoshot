@@ -416,8 +416,7 @@ fun ClipExportScreen(
                 EditTaskState.PROCESSING -> {
                     StatusTitle("YouTube 處理中")
                     Text(
-                        // 長片處理得久，先講好要等幾分鐘
-                        if (task.durationMs > LONG_VIDEO_MS) "等待 YouTube 產生縮圖，通常幾分鐘內完成" else "等待 YouTube 產生縮圖",
+                        "可能需要幾分鐘，離開此頁也會繼續",
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppTheme.colors.textDim,
                         textAlign = TextAlign.Center,
@@ -694,9 +693,6 @@ private fun ExportThumb(task: EditTask, loader: MediaThumbLoader, progress: Int?
         }
     }
 }
-
-/** 超過這個長度的影片，處理中的說明多一句「通常幾分鐘內完成」。 */
-private const val LONG_VIDEO_MS = 5 * 60_000L
 
 /** 導出中縮圖還沒完成那一段的壓暗色。 */
 private val ThumbDim = Color.Black.copy(alpha = 0.55f)

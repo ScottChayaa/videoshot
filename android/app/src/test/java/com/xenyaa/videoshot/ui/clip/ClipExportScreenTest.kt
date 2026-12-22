@@ -334,19 +334,12 @@ class ClipExportScreenTest {
     }
 
     @Test
-    fun 超過五分鐘的影片處理中多一句要等幾分鐘() {
-        show(task(EditTaskState.PROCESSING, videoId = "abc", firstMs = 5 * 60_000L))
-
-        compose.onNodeWithText("等待 YouTube 產生縮圖，通常幾分鐘內完成").assertIsDisplayed()
-    }
-
-    @Test
     fun 處理中的小字與取消任務() {
         var cancelled = 0
         show(task(EditTaskState.PROCESSING, videoId = "abc"), onCancel = { cancelled++ })
 
         compose.onNodeWithText("YouTube 處理中").assertIsDisplayed()
-        compose.onNodeWithText("等待 YouTube 產生縮圖").assertIsDisplayed()
+        compose.onNodeWithText("可能需要幾分鐘，離開此頁也會繼續").assertIsDisplayed()
         compose.onNodeWithTag("processingSpinner", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("exportThumb").assertHasNoClickAction()
         noNode("完成後自動上傳到 YouTube")
