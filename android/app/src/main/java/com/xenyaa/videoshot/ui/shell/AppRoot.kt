@@ -981,6 +981,10 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                     val loaded = container.clipDeps.exportSuggestionsLoader.load(exportDraft, withLocation = !locationNeeded)
                     exportSuggestions = loaded
                 }
+                // 標籤選擇器裡接在建議後面的圖庫既有標籤（用過越多排越前）；讀不到就只有建議
+                val libraryTags by produceState(emptyList<String>()) {
+                    value = runCatching { container.libraryRepo.tagSuggestions() }.getOrDefault(emptyList())
+                }
                 ExportSheet(
                     orientation = exportDraft.orientation,
                     durationMs = exportDraft.timeline.durationMs,
@@ -997,6 +1001,7 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                     },
                     onDismiss = { exportSheetOpen = false },
                     suggestions = exportSuggestions,
+                    libraryTags = libraryTags,
                     locationPermissionNeeded = locationNeeded,
                     // 抽屜不自動跳權限視窗，按【允許】才問；系統已經不再跳視窗（拒絕過兩次）就開這個 app 的系統設定頁
                     onRequestLocation = {

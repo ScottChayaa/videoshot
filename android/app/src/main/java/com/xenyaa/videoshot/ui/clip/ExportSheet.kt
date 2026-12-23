@@ -34,6 +34,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.xenyaa.videoshot.core.details.Common
 import com.xenyaa.videoshot.core.timeline.ClipOrientation
 import com.xenyaa.videoshot.data.repo.model.UploadPrivacy
 import com.xenyaa.videoshot.edit.exportSummary
@@ -47,8 +48,9 @@ import com.xenyaa.videoshot.ui.common.YOUTUBE_TERMS_URL
 import com.xenyaa.videoshot.ui.common.openSafely
 import com.xenyaa.videoshot.ui.icons.VsIcons
 import com.xenyaa.videoshot.ui.theme.AppTheme
+import com.xenyaa.videoshot.wizard.TagPickerSheet
 
-/** 導出抽屜按【開始】時填好的內容：標題已修剪空白；[tags] 依畫面上的順序、只含選取的。 */
+/** 導出抽屜按【開始】時填好的內容：標題已修剪空白；[tags] 是標籤選擇器選好的（已整理、排序過）。 */
 data class ExportForm(
     val title: String,
     val description: String,
@@ -62,7 +64,8 @@ data class ExportForm(
  * 下面依序是標題、說明、標籤、錄影日期、公開狀態（規格第十九節「導出」），內容可以上下捲動（【開始】跟著捲）。
  * - 標題（預設由呼叫端給）是唯一的必填，標籤後面有主色「*」
  * - 說明：4 行高的多行框，可以不填
- * - 標籤：見 [ExportTags]；[suggestions] 是 null 時還在讀，畫骨架；建議預設沒選
+ * - 標籤：見 [ExportTags]；點了在抽屜上面疊開標籤選擇器（`TagPickerSheet`，跟取圖第三步、照片編輯同一個），
+ *   選項是 [suggestions] 的建議在前、[libraryTags]（圖庫既有標籤）在後；建議還在讀（null）時只有圖庫標籤；預設沒選
  * - 錄影日期（預設由呼叫端給，點了開月曆；沒有預設就不顯示）
  * - 公開狀態（下拉清單：跟欄位等寬、接在正下方，非公開／公開／私人，預設非公開；選私人時提醒接不回取圖）
  * - 「上傳即表示同意 YouTube 服務條款」（點了開條款）、【開始】
@@ -81,6 +84,7 @@ fun ExportSheet(
     onStart: (ExportForm) -> Unit,
     onDismiss: () -> Unit,
     suggestions: ExportSuggestions?,
+    libraryTags: List<String>,
     locationPermissionNeeded: Boolean,
     onRequestLocation: () -> Unit,
     snackbarHostState: SnackbarHostState? = null,
@@ -88,10 +92,8 @@ fun ExportSheet(
 ) {
     var title by remember { mutableStateOf(defaultTitle) }
     var description by rememberSaveable { mutableStateOf("") }
-    // 自己加的標籤（原樣）與選了哪些（[tagKey]，不分大小寫）
-    var customTags by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    var selectedTags by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    val chips = exportTagChips(suggestions?.tags.orEmpty(), customTags)
+    var tags by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var tagPickerOpen by remember { mutableStateOf(false) }
     var recordingDate by rememberSaveable { mutableStateOf(defaultRecordingDate) }
     var privacy by rememberSaveable { mutableStateOf(UploadPrivacy.UNLISTED) }
     var privacyMenuOpen by remember { mutableStateOf(false) }
@@ -127,16 +129,8 @@ fun ExportSheet(
                     modifier = Modifier.padding(top = AppTheme.spacing.s3),
                 )
                 ExportTags(
-                    chips = chips,
-                    loading = suggestions == null,
-                    selected = selectedTags,
-                    onToggle = { key -> selectedTags = if (key in selectedTags) selectedTags - key else selectedTags + key },
-                    // 跟畫面上已有的同名（不分大小寫）只是選取那個，不另外加
-                    onAdd = { name ->
-                        val key = tagKey(name)
-                        if (chips.none { tagKey(it.name) == key }) customTags = customTags + name
-                        selectedTags = selectedTags + key
-                    },
+                    tags = tags,
+                    onClick = { tagPickerOpen = true },
                     locationPermissionNeeded = locationPermissionNeeded,
                     onRequestLocation = onRequestLocation,
                     modifier = Modifier.padding(top = AppTheme.spacing.s3),
@@ -206,15 +200,25 @@ fun ExportSheet(
                 )
                 VsButton(
                     text = "開始",
-                    onClick = {
-                        val tags = chips.filter { tagKey(it.name) in selectedTags }.map { it.name }
-                        onStart(ExportForm(trimmed, description, tags, privacy, recordingDate))
-                    },
+                    onClick = { onStart(ExportForm(trimmed, description, tags, privacy, recordingDate)) },
                     enabled = !overLimit && trimmed.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().padding(top = AppTheme.spacing.s4),
                 )
             }
             if (snackbarHostState != null) SnackbarHost(snackbarHostState)
         }
+    }
+    if (tagPickerOpen) {
+        TagPickerSheet(
+            field = Common.One(tags),
+            count = null,
+            suggestions = exportTagOptions(suggestions?.tags.orEmpty(), libraryTags),
+            // 【確定】寫回已選、【清除】送空清單；關掉不變
+            onConfirm = { patch ->
+                patch.tags?.let { tags = it }
+                tagPickerOpen = false
+            },
+            onDismiss = { tagPickerOpen = false },
+        )
     }
 }

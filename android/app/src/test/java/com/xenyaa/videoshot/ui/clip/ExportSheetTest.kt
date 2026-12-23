@@ -4,22 +4,22 @@ import android.content.Intent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -55,12 +55,14 @@ class ExportSheetTest {
         suggestions: ExportSuggestions? = ExportSuggestions(emptyList(), emptyMap()),
         locationPermissionNeeded: Boolean = false,
         onRequestLocation: () -> Unit = {},
+        libraryTags: List<String> = emptyList(),
     ) {
         compose.setContent {
             VideoshotTheme {
                 ExportSheet(
                     orientation, durationMs, defaultTitle, onStart = onStart, onDismiss = onDismiss,
                     suggestions = suggestions,
+                    libraryTags = libraryTags,
                     locationPermissionNeeded = locationPermissionNeeded,
                     onRequestLocation = onRequestLocation,
                     defaultRecordingDate = defaultRecordingDate,
@@ -228,22 +230,68 @@ class ExportSheetTest {
         compose.onAllNodesWithContentDescription("必填").assertCountEquals(1)
     }
 
+    /** 導出抽屜裡的「標籤」欄位（點了開選擇器） */
+    private fun tagField() = compose.onNodeWithContentDescription("標籤：", substring = true)
+
+    private fun openTagPicker() {
+        tagField().performScrollTo().performClick()
+    }
+
+    /** 選擇器裡的一列 */
+    private fun row(name: String) = compose.onNode(hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+
+    /** 選擇器裡所有列的名稱，由上到下 */
+    private fun rowNames(): List<String> = compose
+        .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+        .fetchSemanticsNodes()
+        .map { node -> node.config[SemanticsProperties.Text].joinToString("") { it.text } }
+
     @Test
-    fun 建議預設沒選() {
+    fun 標籤欄位沒選時顯示提示字_點了開選擇器_建議預設沒選() {
         show(suggestions = twoSuggestions)
 
-        compose.onNodeWithText("礁溪").assertIsNotSelected()
-        compose.onNodeWithText("重訓").assertIsNotSelected()
+        compose.onNodeWithText("選擇或新增標籤").assertIsDisplayed()
+        openTagPicker()
+
+        compose.onNodeWithText("搜尋或新增標籤").assertIsDisplayed()
+        row("礁溪").assertIsNotSelected()
+        row("重訓").assertIsNotSelected()
     }
 
     @Test
-    fun 開始帶出說明與選的標籤() {
+    fun 選擇器裡建議在前圖庫標籤在後且同名不重複() {
+        show(
+            suggestions = ExportSuggestions(
+                listOf(
+                    TagSuggestion("礁溪", SuggestionKind.PLACE),
+                    TagSuggestion("重訓", SuggestionKind.TAG),
+                    TagSuggestion("DJI", SuggestionKind.TAG),
+                ),
+                emptyMap(),
+            ),
+            libraryTags = listOf("溫泉", "重訓", "dji", "夜市"),
+        )
+
+        openTagPicker()
+
+        // 不分大小寫去重、保留先出現的寫法
+        assertEquals(listOf("礁溪", "重訓", "DJI", "溫泉", "夜市"), rowNames())
+    }
+
+    @Test
+    fun 選擇器勾兩個按確定_欄位顯示_開始帶出說明與選的標籤() {
         val started = mutableListOf<ExportForm>()
         show(suggestions = twoSuggestions, onStart = { started += it })
 
-        // 依畫面上的順序，不是點的順序
-        compose.onNodeWithText("重訓").performClick()
-        compose.onNodeWithText("礁溪").performClick()
+        openTagPicker()
+        row("重訓").performClick()
+        row("礁溪").performClick()
+        compose.onNodeWithText("確定").performClick()
+
+        compose.onNodeWithText("搜尋或新增標籤").assertDoesNotExist()
+        compose.onNodeWithText("選擇或新增標籤").assertDoesNotExist()
+        compose.onNodeWithText("礁溪").assertIsDisplayed()
+        compose.onNodeWithText("重訓").assertIsDisplayed()
         compose.onNodeWithContentDescription("說明").performTextInput("好玩")
         start()
 
@@ -262,90 +310,49 @@ class ExportSheetTest {
     }
 
     @Test
-    fun 再點一下取消選取() {
+    fun 欄位最多列兩個_多的顯示加N() {
+        show(suggestions = twoSuggestions, libraryTags = listOf("溫泉"))
+
+        openTagPicker()
+        row("礁溪").performClick()
+        row("重訓").performClick()
+        row("溫泉").performClick()
+        compose.onNodeWithText("確定").performClick()
+
+        compose.onNodeWithText("＋1").assertIsDisplayed()
+    }
+
+    @Test
+    fun 選擇器按清除清空已選() {
         val started = mutableListOf<ExportForm>()
         show(suggestions = twoSuggestions, onStart = { started += it })
 
-        compose.onNodeWithText("重訓").performClick()
-        compose.onNodeWithText("重訓").performClick()
-        compose.onNodeWithText("重訓").assertIsNotSelected()
-        start()
+        openTagPicker()
+        row("重訓").performClick()
+        compose.onNodeWithText("確定").performClick()
+        openTagPicker()
+        compose.onNodeWithText("清除").performClick()
 
+        compose.onNodeWithText("選擇或新增標籤").assertIsDisplayed()
+        start()
         assertEquals(emptyList<String>(), started.single().tags)
     }
 
     @Test
-    fun 新增標籤() {
-        val started = mutableListOf<ExportForm>()
-        show(suggestions = twoSuggestions, onStart = { started += it })
+    fun 建議還在讀時欄位能點_沒有骨架_選擇器只有圖庫標籤() {
+        show(suggestions = null, libraryTags = listOf("溫泉"))
 
-        compose.onNodeWithText("重訓").performClick()
-        val input = compose.onNodeWithContentDescription("新增標籤")
-        input.performTextInput("  溫泉 ")
-        input.performImeAction()
+        compose.onNodeWithTag("exportTagsSkeleton").assertDoesNotExist()
+        openTagPicker()
 
-        compose.onNodeWithText("溫泉").assertIsSelected()
-        // 欄位清空：畫面上只剩小標籤這一個「溫泉」
-        compose.onAllNodesWithText("溫泉").assertCountEquals(1)
-        start()
-
-        assertEquals(listOf("重訓", "溫泉"), started.single().tags)
+        assertEquals(listOf("溫泉"), rowNames())
     }
 
     @Test
-    fun 新增空白不加() {
-        val started = mutableListOf<ExportForm>()
-        show(suggestions = twoSuggestions, onStart = { started += it })
+    fun 標籤欄位下方的小字() {
+        show()
 
-        val input = compose.onNodeWithContentDescription("新增標籤")
-        input.performTextInput("   ")
-        input.performImeAction()
-        start()
-
-        assertEquals(emptyList<String>(), started.single().tags)
-    }
-
-    @Test
-    fun 新增已存在的標籤只是選取() {
-        val started = mutableListOf<ExportForm>()
-        show(suggestions = twoSuggestions, onStart = { started += it })
-
-        val input = compose.onNodeWithContentDescription("新增標籤")
-        input.performTextInput("重訓")
-        input.performImeAction()
-
-        compose.onAllNodesWithText("重訓").assertCountEquals(1)
-        compose.onNodeWithText("重訓").assertIsSelected()
-        start()
-
-        assertEquals(listOf("重訓"), started.single().tags)
-    }
-
-    @Test
-    fun 新增大小寫不同的既有標籤用既有的寫法() {
-        val started = mutableListOf<ExportForm>()
-        show(
-            suggestions = ExportSuggestions(listOf(TagSuggestion("DJI", SuggestionKind.TAG)), emptyMap()),
-            onStart = { started += it },
-        )
-
-        val input = compose.onNodeWithContentDescription("新增標籤")
-        input.performTextInput("dji")
-        input.performImeAction()
-
-        compose.onNodeWithText("dji").assertDoesNotExist()
-        compose.onNodeWithText("DJI").assertIsSelected()
-        start()
-
-        assertEquals(listOf("DJI"), started.single().tags)
-    }
-
-    @Test
-    fun 載入中有骨架() {
-        show(suggestions = null)
-
-        compose.onNodeWithTag("exportTagsSkeleton").assertExists()
-        compose.onNodeWithContentDescription("新增標籤").assertExists()
+        compose.onNodeWithText("選的標籤也會以 #標籤 附在『說明』欄位底部").assertExists()
     }
 
     @Test
@@ -353,7 +360,7 @@ class ExportSheetTest {
         var asked = 0
         show(locationPermissionNeeded = true, onRequestLocation = { asked++ })
 
-        compose.onNodeWithText("允許讀取照片位置，就能建議拍攝地點").assertIsDisplayed()
+        compose.onNodeWithText("請允許讀取照片權限，將會自動補上建議地點").assertIsDisplayed()
         compose.onNodeWithText("允許").performClick()
 
         assertEquals(1, asked)
@@ -363,7 +370,7 @@ class ExportSheetTest {
     fun 有位置權限不顯示允許() {
         show(locationPermissionNeeded = false)
 
-        compose.onNodeWithText("允許讀取照片位置，就能建議拍攝地點").assertDoesNotExist()
+        compose.onNodeWithText("請允許讀取照片權限，將會自動補上建議地點").assertDoesNotExist()
     }
 
     @Test
@@ -374,15 +381,16 @@ class ExportSheetTest {
                 ExportSheet(
                     ClipOrientation.PORTRAIT, 48_000, "videoshot 2026/10/18", onStart = {}, onDismiss = {},
                     suggestions = twoSuggestions,
+                    libraryTags = emptyList(),
                     locationPermissionNeeded = needed,
                     onRequestLocation = {},
                 )
             }
         }
-        compose.onNodeWithText("允許讀取照片位置，就能建議拍攝地點").assertIsDisplayed()
+        compose.onNodeWithText("請允許讀取照片權限，將會自動補上建議地點").assertIsDisplayed()
 
         needed = false
 
-        compose.onNodeWithText("允許讀取照片位置，就能建議拍攝地點").assertDoesNotExist()
+        compose.onNodeWithText("請允許讀取照片權限，將會自動補上建議地點").assertDoesNotExist()
     }
 }
