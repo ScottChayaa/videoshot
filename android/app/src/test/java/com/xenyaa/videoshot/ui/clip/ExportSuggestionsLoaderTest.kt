@@ -14,6 +14,8 @@ import com.xenyaa.videoshot.core.timeline.Timeline
 import com.xenyaa.videoshot.media.MediaFactsReader
 import com.xenyaa.videoshot.media.PlaceNamer
 import com.xenyaa.videoshot.media.RawSourceFacts
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -139,6 +141,32 @@ class ExportSuggestionsLoaderTest {
         assertTrue(TagSuggestion("礁溪之旅", SuggestionKind.TAG) in result.tags)
         assertEquals(setOf(1L, 2L), result.placeBySource.keys)
         assertTrue(result.placeBySource.values.all { it == null })
+    }
+
+    @Test
+    fun 查地名超過5秒當作查不到() = runTest {
+        val reader = FakeReader(
+            mapOf(
+                1L to raw(1, 25.0331 to 121.5651, path = "DCIM/礁溪之旅/"),
+                2L to raw(2, 24.827 to 121.771),
+            ),
+        )
+        val namer = PlaceNamer { lat, _ ->
+            if (lat > 25) {
+                delay(10_000) // 地理編碼服務卡住
+                AddressParts(null, "信義區", null, "臺北市")
+            } else {
+                AddressParts(null, "礁溪鄉", null, "宜蘭縣")
+            }
+        }
+
+        val result = loader(reader, namer).load(draft(listOf(source(1), source(2))), withLocation = true)
+
+        assertEquals(5_000L, currentTime)
+        assertTrue(1L in result.placeBySource)
+        assertEquals(null, result.placeBySource[1])
+        assertEquals("礁溪鄉", result.placeBySource[2])
+        assertTrue(TagSuggestion("礁溪之旅", SuggestionKind.TAG) in result.tags)
     }
 
     @Test

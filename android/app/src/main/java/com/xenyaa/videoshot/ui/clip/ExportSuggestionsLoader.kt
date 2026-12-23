@@ -18,7 +18,7 @@ data class ExportSuggestions(val tags: List<TagSuggestion>, val placeBySource: M
 
 /**
  * 讀時間軸上用到的素材資訊、把拍攝位置換成地名，跟圖庫的地點與標籤組成導出抽屜的建議（規格第十九節「導出」）。
- * 查地名失敗（沒網路、服務出錯、超過 5 秒）那個位置就當沒有地點；讀圖庫的標籤或地點失敗就當圖庫沒有；其他建議照樣出來。
+ * 查地名失敗（沒網路、服務出錯、超過 5 秒）那個位置就當沒有地點；讀圖庫的標籤或地點失敗就當圖庫沒有；其他建議照樣出來
  */
 class ExportSuggestionsLoader(
     private val reader: MediaFactsReader,

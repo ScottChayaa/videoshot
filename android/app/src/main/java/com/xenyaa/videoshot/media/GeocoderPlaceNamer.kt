@@ -7,8 +7,8 @@ import android.os.Build
 import android.util.Log
 import com.xenyaa.videoshot.core.clipinfo.AddressParts
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -38,7 +38,7 @@ class GeocoderPlaceNamer(
         cache[key]?.let { return it }
         if (!Geocoder.isPresent()) return null
         val geocoder = Geocoder(context, Locale.TAIWAN)
-        val address = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val address: Address = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             suspendCancellableCoroutine { cont ->
                 geocoder.getFromLocation(lat, lng, 1, object : Geocoder.GeocodeListener {
                     override fun onGeocode(addresses: MutableList<Address>) {
@@ -51,14 +51,17 @@ class GeocoderPlaceNamer(
                 })
             }
         } else {
-            withContext(io) {
-                @Suppress("DEPRECATION") // Android 13 以下只有同步版
-                geocoder.getFromLocation(lat, lng, 1)?.firstOrNull()
+            // Android 13 以下只有同步版，中斷不了：丟到背景執行緒，逾時或取消就不等它、結果丟掉
+            suspendCancellableCoroutine { cont ->
+                io.asExecutor().execute {
+                    @Suppress("DEPRECATION")
+                    cont.resumeWith(runCatching { geocoder.getFromLocation(lat, lng, 1)?.firstOrNull() })
+                }
             }
         } ?: return null
         val parts = AddressParts(address.subLocality, address.locality, address.subAdminArea, address.adminArea)
         if (cache.putIfAbsent(key, parts) == null) {
-            // 台灣地址實際給哪幾層要實機確認（規格第十六節 ⏳）
+            // 實機（台中）：locality＝里、subAdminArea＝區，地名取區
             Log.i(TAG, "subLocality=${parts.subLocality} locality=${parts.locality} subAdminArea=${parts.subAdminArea} adminArea=${parts.adminArea}")
         }
         return parts
