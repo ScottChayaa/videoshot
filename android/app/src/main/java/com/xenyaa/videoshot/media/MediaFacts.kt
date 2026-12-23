@@ -30,7 +30,8 @@ data class RawSourceFacts(
 fun interface MediaFactsReader {
     /**
      * 依 [sources] 的順序回傳讀得到的那些；查不到的（已刪除、沒權限）不在結果裡，不丟例外。
-     * [withLocation] 是 false 時不讀位置（沒有照片位置權限），`latLng` 一律 null。
+     * [withLocation] 是 false（沒有照片位置權限）時照片不讀位置、`latLng` 是 null；
+     * 影片照樣用一般網址讀（官方文件說讀影片位置不需要另外的權限，⏳ 實機確認系統會不會拿掉）。
      */
     suspend fun read(sources: List<ClipSource>, withLocation: Boolean): List<RawSourceFacts>
 }
@@ -46,7 +47,7 @@ class AndroidMediaFactsReader(
             ensureActive()
             val uri = Uri.parse(source.uri)
             val (relativePath, displayName) = names(uri) ?: return@mapNotNull null
-            val latLng = if (withLocation) location(uri, source.kind) else null
+            val latLng = if (withLocation || source.kind == SourceKind.VIDEO) location(uri, source.kind, withLocation) else null
             RawSourceFacts(source.id, relativePath, displayName, latLng)
         }
     }
@@ -80,11 +81,12 @@ class AndroidMediaFactsReader(
     }
 
     /**
-     * 拍攝位置；沒有或讀取出錯回 null。Android 10 起要先換成原檔網址（需要 `ACCESS_MEDIA_LOCATION`），
-     * 不然系統會把位置拿掉。
+     * 拍攝位置；沒有或讀取出錯回 null。有權限（[requireOriginal]）時 Android 10 起先換成原檔網址
+     * （需要 `ACCESS_MEDIA_LOCATION`），不然系統會把照片的位置拿掉。
      */
-    private fun location(uri: Uri, kind: SourceKind): Pair<Double, Double>? = try {
-        val original = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.setRequireOriginal(uri) else uri
+    private fun location(uri: Uri, kind: SourceKind, requireOriginal: Boolean): Pair<Double, Double>? = try {
+        val original =
+            if (requireOriginal && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.setRequireOriginal(uri) else uri
         when (kind) {
             SourceKind.PHOTO -> context.contentResolver.openInputStream(original)?.use { stream ->
                 ExifInterface(stream).latLong

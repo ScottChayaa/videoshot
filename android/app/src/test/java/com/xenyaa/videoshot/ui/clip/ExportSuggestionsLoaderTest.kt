@@ -29,8 +29,8 @@ class ExportSuggestionsLoaderTest {
     /** 2026-07-01 中午（台北），夏天。 */
     private val summer = 1_782_878_400_000L
 
-    private fun source(id: Long, takenAtMs: Long = summer) =
-        ClipSource(id, "content://media/external/images/media/$id", SourceKind.PHOTO, takenAtMs, null, 1920, 1080, 0)
+    private fun source(id: Long, takenAtMs: Long = summer, kind: SourceKind = SourceKind.PHOTO) =
+        ClipSource(id, "content://media/external/images/media/$id", kind, takenAtMs, null, 1920, 1080, 0)
 
     private fun draft(sources: List<ClipSource>, usedIds: List<Long> = sources.map { it.id }) = ClipDraft(
         orientation = ClipOrientation.LANDSCAPE,
@@ -38,12 +38,14 @@ class ExportSuggestionsLoaderTest {
         history = EditHistory(Timeline(usedIds.map { Segment(it, 0, 3000) })),
     )
 
-    /** 照 [MediaFactsReader] 的約定：`withLocation` 是 false 時不給位置。 */
+    /** 照 [MediaFactsReader] 的約定：`withLocation` 是 false 時照片不給位置，影片照給。 */
     private class FakeReader(private val facts: Map<Long, RawSourceFacts>) : MediaFactsReader {
         val calls = mutableListOf<Pair<List<Long>, Boolean>>()
         override suspend fun read(sources: List<ClipSource>, withLocation: Boolean): List<RawSourceFacts> {
             calls += sources.map { it.id } to withLocation
-            return sources.mapNotNull { facts[it.id] }.map { if (withLocation) it else it.copy(latLng = null) }
+            return sources.mapNotNull { source ->
+                facts[source.id]?.let { if (withLocation || source.kind == SourceKind.VIDEO) it else it.copy(latLng = null) }
+            }
         }
     }
 
@@ -90,14 +92,36 @@ class ExportSuggestionsLoaderTest {
     }
 
     @Test
-    fun 沒有位置權限不讀位置() = runTest {
-        val reader = FakeReader(mapOf(1L to raw(1, 25.0331 to 121.5651)))
+    fun 沒有位置權限只查讀到的位置() = runTest {
+        // 照片 1 沒權限讀不到位置，影片 2 讀得到
+        val reader = FakeReader(mapOf(1L to raw(1, 25.0331 to 121.5651), 2L to raw(2, 24.827 to 121.771)))
+        val namer = FakeNamer { _, _ -> AddressParts(null, "礁溪鄉", null, "宜蘭縣") }
+
+        val result = loader(reader, namer)
+            .load(draft(listOf(source(1), source(2, kind = SourceKind.VIDEO))), withLocation = false)
+
+        assertEquals(listOf(listOf(1L, 2L) to false), reader.calls)
+        assertEquals(1, namer.calls)
+        assertEquals(null, result.placeBySource[1])
+        assertEquals("礁溪鄉", result.placeBySource[2])
+    }
+
+    @Test
+    fun 讀圖庫失敗照樣有建議() = runTest {
+        val reader = FakeReader(mapOf(1L to raw(1, 25.0331 to 121.5651, path = "DCIM/礁溪之旅/")))
         val namer = FakeNamer { _, _ -> AddressParts(null, "信義區", null, "臺北市") }
+        val loader = ExportSuggestionsLoader(
+            reader, namer,
+            knownTags = { throw IllegalStateException("資料庫壞了") },
+            knownPlaces = { throw IllegalStateException("資料庫壞了") },
+            zone = zone,
+        )
 
-        loader(reader, namer).load(draft(listOf(source(1))), withLocation = false)
+        val result = loader.load(draft(listOf(source(1))), withLocation = true)
 
-        assertEquals(listOf(listOf(1L) to false), reader.calls)
-        assertEquals(0, namer.calls)
+        assertEquals("信義區", result.placeBySource[1])
+        assertTrue(TagSuggestion("信義區", SuggestionKind.PLACE) in result.tags)
+        assertTrue(TagSuggestion("礁溪之旅", SuggestionKind.TAG) in result.tags)
     }
 
     @Test
