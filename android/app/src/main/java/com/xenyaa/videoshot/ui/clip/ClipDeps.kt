@@ -11,6 +11,7 @@ import com.xenyaa.videoshot.media.MediaThumbLoader
 import com.xenyaa.videoshot.media.MediaDeleter
 import com.xenyaa.videoshot.media.NoMediaDeleter
 import com.xenyaa.videoshot.publish.UploadAuthStep
+import java.time.ZoneId
 
 /**
  * 剪輯功能用得到的組裝點。窄介面，理由同 `AppRootDeps`：測試不必為了選素材畫面造真的
@@ -81,9 +82,20 @@ interface ClipDeps {
     /** 還需要向使用者要「通知」權限嗎（Android 13 起、尚未授權才是 true）；輸出進度與結果都靠通知。 */
     fun notificationPermissionMissing(): Boolean = false
 
+    /** 導出抽屜的標籤建議。預設什麼都讀不到（只剩方向這類不靠素材資訊的建議），既有的測試替身不必改；`AppContainer` 覆寫。 */
+    val exportSuggestionsLoader: ExportSuggestionsLoader get() = NoMediaFactsLoader
+
     /** 建一個編輯畫面用的預覽播放器；測試換成不碰 Media3 的假實作。 */
     fun newPreview(context: Context): ClipPreview = Media3ClipPreview(context)
 }
+
+private val NoMediaFactsLoader = ExportSuggestionsLoader(
+    reader = { _, _ -> emptyList() },
+    namer = { _, _ -> null },
+    knownTags = { emptyList() },
+    knownPlaces = { emptyList() },
+    zone = ZoneId.systemDefault(),
+)
 
 /** 沒有接上手機的替身：清單空、權限空。既有的 `AppRootDeps` 測試替身靠它不必改。 */
 object NoClipDeps : ClipDeps {

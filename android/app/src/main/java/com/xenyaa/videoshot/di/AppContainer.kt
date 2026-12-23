@@ -27,6 +27,8 @@ import com.xenyaa.videoshot.publish.enqueueStoryboardPoll
 import com.xenyaa.videoshot.backup.GoogleAuthRevoked
 import com.xenyaa.videoshot.data.repo.model.EditTaskState
 import java.util.concurrent.TimeUnit
+import com.xenyaa.videoshot.media.AndroidMediaFactsReader
+import com.xenyaa.videoshot.media.GeocoderPlaceNamer
 import com.xenyaa.videoshot.media.MediaDeleter
 import com.xenyaa.videoshot.media.MediaLibrary
 import com.xenyaa.videoshot.media.MediaStoreDeleter
@@ -38,6 +40,7 @@ import com.xenyaa.videoshot.media.mediaAccessOf
 import com.xenyaa.videoshot.media.mediaPermissionsFor
 import com.xenyaa.videoshot.media.mediaStoreThumbDecoder
 import com.xenyaa.videoshot.ui.clip.ClipDeps
+import com.xenyaa.videoshot.ui.clip.ExportSuggestionsLoader
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.xenyaa.videoshot.R
@@ -91,6 +94,7 @@ import com.xenyaa.videoshot.hd.HdBackground
 import com.xenyaa.videoshot.hd.HdBackgroundStatus
 import com.xenyaa.videoshot.hd.HdCacheKeeper
 import com.xenyaa.videoshot.core.hd.HD_PREFETCH_LIMIT
+import com.xenyaa.videoshot.core.clipinfo.KnownName
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -141,6 +145,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.io.File
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * 手動注入的組裝點（階段 2 決定不用 Hilt）。
@@ -685,6 +690,13 @@ class AppContainer(context: Context) : AppRootDeps {
             override suspend fun cleanupExportFiles() = withContext(Dispatchers.IO) {
                 deleteOrphanEditDirs(appContext.filesDir) { cacheRepo.editTasks().first().mapTo(HashSet()) { it.id } }
             }
+            override val exportSuggestionsLoader = ExportSuggestionsLoader(
+                reader = AndroidMediaFactsReader(appContext, Dispatchers.IO),
+                namer = GeocoderPlaceNamer(appContext, Dispatchers.IO),
+                knownTags = { libraryRepo.allTagsWithUsage().map { KnownName(it.name, it.aliases) } },
+                knownPlaces = { libraryRepo.allPlacesWithUsage().map { KnownName(it.name, it.aliases) } },
+                zone = ZoneId.systemDefault(),
+            )
             override fun notificationPermissionMissing(): Boolean =
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     appContext.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
