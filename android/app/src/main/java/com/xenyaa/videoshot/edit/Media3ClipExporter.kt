@@ -7,6 +7,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.container.Mp4LocationData
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.transformer.Composition
@@ -14,6 +15,7 @@ import androidx.media3.transformer.DefaultAssetLoaderFactory
 import androidx.media3.transformer.DefaultDecoderFactory
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.InAppMp4Muxer
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.xenyaa.videoshot.core.timeline.ClipDraft
@@ -96,6 +98,8 @@ class Media3ClipExporter(context: Context) : ClipExporter {
                                     .build(),
                             )
                             .setAssetLoaderFactory(assets)
+                            // 預設的 muxer 會把第一段素材的拍攝位置寫進成品，這裡輸出前拿掉
+                            .setMuxerFactory(InAppMp4Muxer.Factory { it.removeAll { e -> e is Mp4LocationData } })
                             .addListener(object : Transformer.Listener {
                                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                     if (cont.isActive) cont.resume(Unit)
