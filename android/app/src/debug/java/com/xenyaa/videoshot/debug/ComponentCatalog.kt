@@ -346,6 +346,8 @@ private fun TextFieldSection() = Section("輸入欄") {
         place, { place = it }, label = "地點", placeholder = "例如：加勒比海",
         supporting = "留空就不寫入",
     )
+    var title by remember { mutableStateOf("2026/10/20～10/27") }
+    VsTextField(title, { title = it }, label = "標題", required = true) // 必填：標籤後面主色「*」
     var dense by remember { mutableStateOf("加勒比海") }
     VsTextField(dense, { dense = it }, label = "地點", labelAccent = true)
     VsTextField(

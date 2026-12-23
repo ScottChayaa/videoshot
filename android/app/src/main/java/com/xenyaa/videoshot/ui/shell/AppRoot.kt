@@ -57,6 +57,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.xenyaa.videoshot.core.clipinfo.captureHints
 import com.xenyaa.videoshot.core.details.Common
 import com.xenyaa.videoshot.core.details.DetailsPatch
 import com.xenyaa.videoshot.core.home.monthOf
@@ -64,7 +65,6 @@ import com.xenyaa.videoshot.core.player.isLandscapeVideo
 import com.xenyaa.videoshot.data.repo.model.FolderNode
 import com.xenyaa.videoshot.data.repo.model.ShotPatch
 import com.xenyaa.videoshot.data.repo.model.ShotRow
-import com.xenyaa.videoshot.data.repo.model.UploadPrivacy
 import com.xenyaa.videoshot.ui.account.AccountScreen
 import com.xenyaa.videoshot.ui.account.AccountViewModel
 import com.xenyaa.videoshot.ui.account.BackupScreen
@@ -94,12 +94,15 @@ import com.xenyaa.videoshot.data.repo.model.EditTask
 import com.xenyaa.videoshot.ui.clip.ClipResultRoute
 import com.xenyaa.videoshot.ui.clip.ClipPhotoScreen
 import com.xenyaa.videoshot.ui.clip.ClipResultScreen
+import com.xenyaa.videoshot.media.mediaLocationPermissionNeeded
 import com.xenyaa.videoshot.media.mediaUri
 import com.xenyaa.videoshot.media.MediaItem
 import com.xenyaa.videoshot.media.MediaKind
 import com.xenyaa.videoshot.core.timeline.SourceKind
 import com.xenyaa.videoshot.ui.clip.toSummary
+import com.xenyaa.videoshot.ui.clip.ExportForm
 import com.xenyaa.videoshot.ui.clip.ExportSheet
+import com.xenyaa.videoshot.ui.clip.ExportSuggestions
 import com.xenyaa.videoshot.ui.clip.OrientationSheet
 import com.xenyaa.videoshot.core.timeline.ClipOrientation
 import com.xenyaa.videoshot.core.timeline.defaultClipTitle
@@ -896,19 +899,36 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
             // 導出確認抽屜：開關跟著這個畫面（離開畫面就一起丟掉）；開著的時候失敗訊息要顯示在抽屜裡
             var exportSheetOpen by rememberSaveable { mutableStateOf(false) }
             var exportStarting by remember { mutableStateOf(false) }
-            // 等通知權限的對話框回來之後才開始建立任務，標題先放在這裡
-            var pendingExport by remember { mutableStateOf<Triple<String, UploadPrivacy, String?>?>(null) }
+            // 等通知權限的對話框回來之後才開始建立任務，抽屜填的內容先放在這裡
+            var pendingExport by remember { mutableStateOf<ExportForm?>(null) }
+            // 抽屜的標籤建議與每個素材的地名：null＝還在讀（抽屜打開才讀，見下面的 LaunchedEffect）
+            var exportSuggestions by remember { mutableStateOf<ExportSuggestions?>(null) }
+            // 照片位置權限：回到前景時重查（使用者可能剛從系統設定回來）；變了就重讀建議
+            var locationNeeded by remember { mutableStateOf(mediaLocationPermissionNeeded(context)) }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { locationNeeded = mediaLocationPermissionNeeded(context) }
+            // 系統的權限視窗問過了沒：判斷「被永久拒絕」要用（沒問過時 shouldShowRationale 也是 false）
+            var locationAsked by rememberSaveable { mutableStateOf(false) }
+            val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                locationAsked = true
+                locationNeeded = mediaLocationPermissionNeeded(context)
+            }
 
             // 先要 YouTube 授權 → 建立輸出任務（同時清掉草稿）→ 排工作 → 換成導出中畫面。建立失敗：留在編輯畫面、抽屜不關、草稿還在。
             // 授權被拒照樣建任務，只是不打勾自動上傳；授權服務叫不動（離線、Play 服務出錯）照樣打勾、不提示
-            fun startExport(title: String, privacy: UploadPrivacy, recordingDate: String?) {
+            fun startExport(form: ExportForm) {
                 val draft = editorVm.state.value.draft ?: return
                 if (exportStarting) return
                 exportStarting = true
                 scope.launch {
                     try {
                         val autoUpload = youtubeAuthorizer.authorize() != UploadAuthResult.DECLINED
-                        val taskId = container.clipDeps.cacheRepo.startEditTask(draft, title, autoUpload = autoUpload, now = container.clipDeps.now(), privacy = privacy, recordingDate = recordingDate)
+                        // 取圖精靈第三步的預填：選的標籤＋依輸出時間排的地點與拍攝日（地名還沒讀好就只有日期）
+                        val hints = captureHints(draft, exportSuggestions?.placeBySource.orEmpty(), form.tags, ZoneId.systemDefault())
+                        val taskId = container.clipDeps.cacheRepo.startEditTask(
+                            draft, form.title, autoUpload = autoUpload, now = container.clipDeps.now(),
+                            privacy = form.privacy, recordingDate = form.recordingDate,
+                            description = form.description, tags = form.tags, captureHints = hints,
+                        )
                         try {
                             container.clipDeps.enqueueExport(taskId)
                         } catch (e: CancellationException) {
@@ -937,9 +957,9 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
 
             // Android 13 起通知要先要權限：第一次按【開始】問一次，不管結果都繼續（沒有通知只是看不到進度）
             val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-                pendingExport?.let { (title, privacy, recordingDate) ->
+                pendingExport?.let { form ->
                     pendingExport = null
-                    startExport(title, privacy, recordingDate)
+                    startExport(form)
                 }
             }
 
@@ -954,21 +974,45 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
             )
             val exportDraft = editorState.draft
             if (exportSheetOpen && exportDraft != null) {
+                // 一打開就在背景讀素材資訊與查地名；位置權限從無到有時重讀（這次讀得到照片的位置）
+                LaunchedEffect(exportDraft, locationNeeded) {
+                    exportSuggestions = null
+                    val loaded = container.clipDeps.exportSuggestionsLoader.load(exportDraft, withLocation = !locationNeeded)
+                    exportSuggestions = loaded
+                }
                 ExportSheet(
                     orientation = exportDraft.orientation,
                     durationMs = exportDraft.timeline.durationMs,
                     defaultTitle = remember { defaultClipTitle(exportDraft.usedSources(), ZoneId.systemDefault()) },
                     defaultRecordingDate = remember { defaultRecordingDate(exportDraft.usedSources(), ZoneId.systemDefault()) },
-                    onStart = { title, privacy, recordingDate ->
+                    onStart = { form ->
                         if (container.clipDeps.notificationPermissionMissing() && !notificationAsked) {
                             notificationAsked = true
-                            pendingExport = Triple(title, privacy, recordingDate)
+                            pendingExport = form
                             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
-                            startExport(title, privacy, recordingDate)
+                            startExport(form)
                         }
                     },
                     onDismiss = { exportSheetOpen = false },
+                    suggestions = exportSuggestions,
+                    locationPermissionNeeded = locationNeeded,
+                    // 抽屜不自動跳權限視窗，按【允許】才問；系統已經不再跳視窗（拒絕過兩次）就開這個 app 的系統設定頁
+                    onRequestLocation = {
+                        val activity = context.findActivity()
+                        val blocked = locationAsked && activity != null &&
+                            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_MEDIA_LOCATION)
+                        if (blocked) {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                            try {
+                                context.startActivity(intent)
+                            } catch (e: ActivityNotFoundException) {
+                                // 沒有可以開設定頁的 app：沒有別的辦法，維持原畫面
+                            }
+                        } else {
+                            locationLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+                        }
+                    },
                     snackbarHostState = snackbarHostState,
                 )
             } else {

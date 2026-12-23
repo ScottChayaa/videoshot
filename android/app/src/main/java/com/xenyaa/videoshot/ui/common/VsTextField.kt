@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,6 +59,7 @@ import com.xenyaa.videoshot.ui.theme.AppTheme
  * [trailing]＝欄位內右側的按鈕（篩選抽屜搜尋框的【✕】清除），跟欄位一樣高、在內距外面，觸控區撐得到 44dp。
  * [fieldModifier]＝套在輸入框本身（例如 `focusRequester`、`onFocusChanged`），[modifier] 套在整個欄位外框。
  * [visualTransformation]＝輸入內容的遮罩（Gemini 金鑰用 `PasswordVisualTransformation`，語意樹會標成密碼欄）。
+ * [required]＝必填：標籤後面加主色的「*」（語意「必填」）；不用紅，理由同 [isError]。
  * 聚焦的 3dp `accentWeak` 外圈用 `drawBehind` 畫在框外（原型 `box-shadow` 不佔版面），聚焦與否不會讓版面位移。
  */
 @Composable
@@ -80,6 +83,7 @@ fun VsTextField(
     /** 輸入區固定幾行高；大於 1 時可以換行，超過的在欄位裡捲動。 */
     lines: Int = 1,
     trailing: (@Composable () -> Unit)? = null,
+    required: Boolean = false,
 ) {
     val colors = AppTheme.colors
     val shape = RoundedCornerShape(AppTheme.radii.sm)
@@ -96,7 +100,7 @@ fun VsTextField(
     val radiusPx = with(LocalDensity.current) { AppTheme.radii.sm.toPx() }
 
     Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f)) {
-        if (label != null) VsFieldLabel(label, labelAccent)
+        if (label != null) VsFieldLabel(label, labelAccent, required)
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -179,9 +183,9 @@ fun VsTextField(
     }
 }
 
-/** 欄位上方的標籤列（[VsTextField] 與 [VsDateField] 共用）；[labelAccent] 見 [VsTextField]。 */
+/** 欄位上方的標籤列（[VsTextField] 與 [VsDateField] 共用）；[labelAccent]、[required] 見 [VsTextField]。 */
 @Composable
-internal fun VsFieldLabel(label: String, labelAccent: Boolean?) {
+internal fun VsFieldLabel(label: String, labelAccent: Boolean?, required: Boolean = false) {
     val colors = AppTheme.colors
     Row(
         Modifier.padding(bottom = AppTheme.spacing.s2),
@@ -201,5 +205,14 @@ internal fun VsFieldLabel(label: String, labelAccent: Boolean?) {
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = if (labelAccent == true) colors.accent else colors.textDim,
         )
+        if (required) {
+            // 緊貼在標籤後面（抵掉列的間距）；TalkBack 唸「必填」不唸星號
+            Text(
+                "*",
+                Modifier.offset(x = (-4).dp).clearAndSetSemantics { contentDescription = "必填" },
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = colors.accent,
+            )
+        }
     }
 }

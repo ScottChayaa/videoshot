@@ -3,9 +3,11 @@ package com.xenyaa.videoshot.ui.clip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,13 +48,27 @@ import com.xenyaa.videoshot.ui.common.openSafely
 import com.xenyaa.videoshot.ui.icons.VsIcons
 import com.xenyaa.videoshot.ui.theme.AppTheme
 
+/** 導出抽屜按【開始】時填好的內容：標題已修剪空白；[tags] 依畫面上的順序、只含選取的。 */
+data class ExportForm(
+    val title: String,
+    val description: String,
+    val tags: List<String>,
+    val privacy: UploadPrivacy,
+    val recordingDate: String?,
+)
+
 /**
- * 編輯畫面【導出】的確認抽屜：一行摘要（長度・方向・會不會成為 Shorts，超過上限時紅字說明）、
- * 標題欄（預設標題由呼叫端給）、錄影日期（預設由呼叫端給，點了開月曆；沒有預設就不顯示）、
- * 公開狀態（下拉清單：跟欄位等寬、接在正下方，非公開／公開／私人，預設非公開；選私人時提醒接不回取圖）、
- * 「上傳即表示同意 YouTube 服務條款」（點了開條款）、【開始】。
+ * 編輯畫面【導出】的確認抽屜：一行摘要（長度・方向・會不會成為 Shorts，超過上限時紅字說明），
+ * 下面依序是標題、說明、標籤、錄影日期、公開狀態（規格第十九節「導出」），內容可以上下捲動（【開始】跟著捲）。
+ * - 標題（預設由呼叫端給）是唯一的必填，標籤後面有主色「*」
+ * - 說明：4 行高的多行框，可以不填
+ * - 標籤：見 [ExportTags]；[suggestions] 是 null 時還在讀，畫骨架；建議預設沒選
+ * - 錄影日期（預設由呼叫端給，點了開月曆；沒有預設就不顯示）
+ * - 公開狀態（下拉清單：跟欄位等寬、接在正下方，非公開／公開／私人，預設非公開；選私人時提醒接不回取圖）
+ * - 「上傳即表示同意 YouTube 服務條款」（點了開條款）、【開始】
  *
- * 【開始】在超過上限或標題（修剪空白後）是空的時候停用；回報的標題已修剪過空白。
+ * 【開始】在超過上限或標題（修剪空白後）是空的時候停用，回報 [ExportForm]。
+ * [locationPermissionNeeded] 時標籤區多一行要照片位置權限，按【允許】呼叫 [onRequestLocation]；權限拿到後由呼叫端重讀建議。
  * 抽屜由呼叫端關（[onStart] 之後把開關狀態設回 false），這裡不自己關——建立任務可能失敗，失敗時抽屜要留著。
  * [snackbarHostState]：失敗訊息要顯示在抽屜裡面（編輯畫面底下的 snackbar 會被抽屜蓋住）。
  */
@@ -62,12 +78,20 @@ fun ExportSheet(
     orientation: ClipOrientation,
     durationMs: Long,
     defaultTitle: String,
-    onStart: (title: String, privacy: UploadPrivacy, recordingDate: String?) -> Unit,
+    onStart: (ExportForm) -> Unit,
     onDismiss: () -> Unit,
+    suggestions: ExportSuggestions?,
+    locationPermissionNeeded: Boolean,
+    onRequestLocation: () -> Unit,
     snackbarHostState: SnackbarHostState? = null,
     defaultRecordingDate: String? = null,
 ) {
     var title by remember { mutableStateOf(defaultTitle) }
+    var description by rememberSaveable { mutableStateOf("") }
+    // 自己加的標籤（原樣）與選了哪些（[tagKey]，不分大小寫）
+    var customTags by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var selectedTags by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    val chips = exportTagChips(suggestions?.tags.orEmpty(), customTags)
     var recordingDate by rememberSaveable { mutableStateOf(defaultRecordingDate) }
     var privacy by rememberSaveable { mutableStateOf(UploadPrivacy.UNLISTED) }
     var privacyMenuOpen by remember { mutableStateOf(false) }
@@ -77,7 +101,12 @@ fun ExportSheet(
     VsBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = AppTheme.spacing.s5)) {
             VsSheetHeader("導出")
-            Column(Modifier.padding(horizontal = AppTheme.spacing.s4, vertical = AppTheme.spacing.s3)) {
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = AppTheme.spacing.s4, vertical = AppTheme.spacing.s3),
+            ) {
                 Text(
                     summary,
                     style = MaterialTheme.typography.bodyMedium,
@@ -87,6 +116,29 @@ fun ExportSheet(
                     value = title,
                     onValueChange = { title = it },
                     label = "標題",
+                    required = true,
+                    modifier = Modifier.padding(top = AppTheme.spacing.s3),
+                )
+                VsTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = "說明",
+                    lines = 4,
+                    modifier = Modifier.padding(top = AppTheme.spacing.s3),
+                )
+                ExportTags(
+                    chips = chips,
+                    loading = suggestions == null,
+                    selected = selectedTags,
+                    onToggle = { key -> selectedTags = if (key in selectedTags) selectedTags - key else selectedTags + key },
+                    // 跟畫面上已有的同名（不分大小寫）只是選取那個，不另外加
+                    onAdd = { name ->
+                        val key = tagKey(name)
+                        if (chips.none { tagKey(it.name) == key }) customTags = customTags + name
+                        selectedTags = selectedTags + key
+                    },
+                    locationPermissionNeeded = locationPermissionNeeded,
+                    onRequestLocation = onRequestLocation,
                     modifier = Modifier.padding(top = AppTheme.spacing.s3),
                 )
                 recordingDate?.let { date ->
@@ -154,7 +206,10 @@ fun ExportSheet(
                 )
                 VsButton(
                     text = "開始",
-                    onClick = { onStart(trimmed, privacy, recordingDate) },
+                    onClick = {
+                        val tags = chips.filter { tagKey(it.name) in selectedTags }.map { it.name }
+                        onStart(ExportForm(trimmed, description, tags, privacy, recordingDate))
+                    },
                     enabled = !overLimit && trimmed.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().padding(top = AppTheme.spacing.s4),
                 )
