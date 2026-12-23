@@ -23,7 +23,7 @@
 <main class="wrap">
   <header>
     <h1>Privacy Policy</h1>
-    <p class="muted">Last updated: October 31, 2026</p>
+    <p class="muted">Last updated: December 23, 2026</p>
   </header>
 
   <section>
@@ -35,6 +35,7 @@
     <ul>
       <li><strong>Your library</strong> (saved frames, tags, places, albums, descriptions) is stored only in the app's private storage on your phone.</li>
       <li><strong>Photos and videos on your phone.</strong> When you create a video in the app, it reads only the photos and videos you select. If you choose to remove them after a successful upload, the app deletes exactly those files, after Android asks you to confirm (or, if you have granted the app "Media management" access in Android settings, without a separate confirmation).</li>
+      <li><strong>Location in your photos and videos.</strong> When you export a video, the app reads where the selected photos and videos were taken (GPS). It reads the location of photos only after you allow the Android permission to access photo locations. The app passes the coordinates to your phone's built-in place-name service (Android Geocoder) to turn them into place names, which it uses to suggest tags and to pre-fill the place when you capture frames from the uploaded video. The system service may need the network for this; on most phones it is provided by Google. The app does not save the coordinates and does not upload them to YouTube or send them anywhere else. Only the place names you select become tags.</li>
     </ul>
   </section>
 
@@ -70,7 +71,7 @@
 
   <section>
     <h2>Sharing</h2>
-    <p>The app does not share your data with anyone. Videos you upload appear on YouTube under your own account with the visibility you chose (unlisted by default).</p>
+    <p>Apart from the place-name lookup described above, the app does not share your data with anyone. Videos you upload appear on YouTube under your own account with the visibility you chose (unlisted by default).</p>
   </section>
 
   <section>
@@ -100,6 +101,7 @@
       <li>圖庫只存在手機的 app 私有空間；備份只放在你自己 Google Drive 裡、只有 VideoShot 看得到的隱藏資料夾。</li>
       <li>YouTube 權限只用來在你按【導出】時，把你在 app 裡剪好的影片照你選的公開狀態（預設「非公開」）上傳到你自己的頻道；不讀取、不修改、不刪除你其他的影片。</li>
       <li>你選擇在上傳後刪除手機裡的照片和影片時，app 只刪你用到的那些檔案。</li>
+      <li>導出影片時會讀所選照片與影片的拍攝位置（GPS），照片的位置要你允許「讀取照片位置」權限後才讀；座標交給手機系統的地名查詢服務（Android Geocoder）換成地名，用來建議標籤與預填取圖的地點；座標本身不存、不上傳到 YouTube，也不送到其他地方，只有你勾選的地名會成為標籤</li>
       <li>隨時可以在 app 的帳號頁中斷連結，或到 Google 帳戶的「第三方應用程式和服務」撤銷授權。</li>
     </ul>
   </section>
