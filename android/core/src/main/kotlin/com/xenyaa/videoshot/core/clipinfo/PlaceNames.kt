@@ -20,7 +20,8 @@ internal fun List<KnownName>.libraryName(name: String): String? = firstOrNull { 
 
 /**
  * 從地址取地名：由細到粗找第一個圖庫裡有的地點（用圖庫的名稱）；
- * 都沒有就用 `locality`，再來 `subAdminArea`、`adminArea`。
+ * 都沒有就用 `subAdminArea`（區、鄉鎮），再來 `locality`、`adminArea`——
+ * 台灣的 `locality` 常是「里」，太細。
  */
 fun pickPlaceName(address: AddressParts, knownPlaces: List<KnownName>): String? {
     fun String?.clean() = this?.trim()?.takeIf { it.isNotEmpty() }
@@ -31,8 +32,8 @@ fun pickPlaceName(address: AddressParts, knownPlaces: List<KnownName>): String? 
         address.adminArea.clean(),
     )
     return levels.firstNotNullOfOrNull { knownPlaces.libraryName(it) }
-        ?: address.locality.clean()
         ?: address.subAdminArea.clean()
+        ?: address.locality.clean()
         ?: address.adminArea.clean()
 }
 

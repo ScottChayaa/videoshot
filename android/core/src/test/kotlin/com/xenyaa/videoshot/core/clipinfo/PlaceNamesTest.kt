@@ -14,13 +14,23 @@ class PlaceNamesTest {
     }
 
     @Test
-    fun 對不到用locality() {
+    fun 四層都有圖庫對不到用subAdminArea() {
+        assertEquals("大雅區", pickPlaceName(AddressParts("某村", "上雅里", "大雅區", "臺中市"), emptyList()))
+    }
+
+    @Test
+    fun 對不到且沒有subAdminArea用locality() {
         assertEquals("板橋區", pickPlaceName(AddressParts(null, "板橋區", null, "新北市"), emptyList()))
     }
 
     @Test
     fun 沒有locality用subAdminArea() {
         assertEquals("礁溪鄉", pickPlaceName(AddressParts("某村", null, "礁溪鄉", "宜蘭縣"), emptyList()))
+    }
+
+    @Test
+    fun subAdminArea與locality都沒有用adminArea() {
+        assertEquals("臺中市", pickPlaceName(AddressParts("某村", null, null, "臺中市"), emptyList()))
     }
 
     @Test
