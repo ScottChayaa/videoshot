@@ -106,7 +106,7 @@ fun ExportSheet(
         !allowPressed || locationPermissionNeeded -> null
         suggestions == null || suggestions === withoutLocation -> "正在讀取照片位置…"
         else -> when (val n = suggestions.tags.count { it.kind == SuggestionKind.PLACE }) {
-            0 -> "這些素材沒有拍攝位置"
+            0 -> "沒有找到地點建議"
             else -> "找到 $n 個地點建議，點上方欄位勾選"
         }
     }

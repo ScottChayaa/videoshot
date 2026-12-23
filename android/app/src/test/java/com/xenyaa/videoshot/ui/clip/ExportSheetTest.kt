@@ -523,7 +523,7 @@ class ExportSheetTest {
     fun 按允許後沒有地點_顯示沒有拍攝位置() {
         grantLocation(before = noPlace, after = ExportSuggestions(listOf(TagSuggestion("夏天", SuggestionKind.TAG)), emptyMap()))
 
-        compose.onNodeWithText("這些素材沒有拍攝位置").assertIsDisplayed()
+        compose.onNodeWithText("沒有找到地點建議").assertIsDisplayed()
     }
 
     @Test
@@ -531,6 +531,6 @@ class ExportSheetTest {
         show(suggestions = null)
 
         compose.onNodeWithText("正在讀取照片位置…").assertDoesNotExist()
-        compose.onNodeWithText("這些素材沒有拍攝位置").assertDoesNotExist()
+        compose.onNodeWithText("沒有找到地點建議").assertDoesNotExist()
     }
 }
