@@ -15,18 +15,79 @@ const val NETWORK_WAIT_MS = 600_000L
 
 private const val TITLE_MAX_CODE_POINTS = 100
 private const val TITLE_FALLBACK = "videoshot"
+private const val DESCRIPTION_MAX_BYTES = 5000
+private const val TAGS_MAX_CHARS = 500
+
+/** 說明裡已經寫好的 hashtag，字元範圍同 [hashtagOf]。 */
+private val HASHTAG_REGEX = Regex("#[\\p{L}\\p{Nd}_]+")
 
 /**
  * 轉成 YouTube 收得下的標題：`<`、`>` 換成全形（YouTube 不收角括號），去頭尾空白，
  * 超過 100 個字（code point，表情符號不切半）截斷，空的用「videoshot」。
  */
 fun youtubeTitle(title: String): String {
-    val cleaned = title.replace('<', '＜').replace('>', '＞').trim()
+    val cleaned = cleanText(title)
     if (cleaned.isEmpty()) return TITLE_FALLBACK
     if (cleaned.codePointCount(0, cleaned.length) <= TITLE_MAX_CODE_POINTS) return cleaned
     val end = cleaned.offsetByCodePoints(0, TITLE_MAX_CODE_POINTS)
     // 截斷後尾端可能剛好是空白，再去一次
     return cleaned.substring(0, end).trimEnd().ifEmpty { TITLE_FALLBACK }
+}
+
+/** `<`、`>` 換成全形（YouTube 不收角括號），去頭尾空白。 */
+private fun cleanText(text: String): String = text.replace('<', '＜').replace('>', '＞').trim()
+
+/** 標籤轉成 `#名稱`：只留字母、數字與 `_`（hashtag 不能有空白與標點），什麼都不剩回 null。 */
+fun hashtagOf(tag: String): String? {
+    val name = StringBuilder()
+    tag.codePoints()
+        .filter { Character.isLetterOrDigit(it) || it == '_'.code }
+        .forEach { name.appendCodePoint(it) }
+    return if (name.isEmpty()) null else "#$name"
+}
+
+/**
+ * 轉成 YouTube 收得下的說明：本文清洗後空一行附上 [tags] 的 hashtag（本文已有的不重複），
+ * 超過 5,000 位元組（UTF-8）從本文尾端截（code point 不切半），標籤那行保留。
+ */
+fun youtubeDescription(body: String, tags: List<String>): String {
+    val cleaned = cleanText(body)
+    val written = HASHTAG_REGEX.findAll(cleaned).map { it.value }.toSet()
+    val hashtags = tags.mapNotNull(::hashtagOf).distinct().filterNot { it in written }.joinToString(" ")
+    val reserved = if (hashtags.isEmpty()) 0 else hashtags.utf8Size() + 2 // 2 = 空一行的兩個換行
+    val head = cleaned.takeUtf8Bytes(DESCRIPTION_MAX_BYTES - reserved).trimEnd()
+    return listOf(head, hashtags).filter { it.isNotEmpty() }.joinToString("\n\n")
+}
+
+private fun String.utf8Size(): Int = toByteArray(Charsets.UTF_8).size
+
+/** 取開頭最多 [maxBytes] 位元組（UTF-8），不切半個 code point。 */
+private fun String.takeUtf8Bytes(maxBytes: Int): String {
+    var end = 0
+    var bytes = 0
+    while (end < length) {
+        val next = end + Character.charCount(codePointAt(end))
+        bytes += substring(end, next).utf8Size()
+        if (bytes > maxBytes) break
+        end = next
+    }
+    return substring(0, end)
+}
+
+/**
+ * 轉成 `snippet.tags`：去角括號與頭尾空白、丟掉空的、不分大小寫去重；
+ * 加總超過 500 字元（標籤之間的逗號算 1、有空格的標籤多算 2）後面的不送。
+ */
+fun youtubeTags(tags: List<String>): List<String> {
+    var total = -1 // 第一個標籤前面沒有逗號
+    return tags.map { it.replace("<", "").replace(">", "").trim() }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase() }
+        .takeWhile {
+            val quotes = if (' ' in it) 2 else 0
+            total += it.codePointCount(0, it.length) + quotes + 1
+            total <= TAGS_MAX_CHARS
+        }
 }
 
 enum class UploadErrorKind { AUTH, NO_CHANNEL, QUOTA, CHANNEL_LIMIT, SESSION_GONE, TRANSIENT, FATAL }

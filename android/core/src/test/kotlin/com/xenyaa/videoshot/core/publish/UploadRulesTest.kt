@@ -1,6 +1,7 @@
 package com.xenyaa.videoshot.core.publish
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.OffsetDateTime
 
@@ -32,6 +33,33 @@ class UploadRulesTest {
         assertEquals(null, storyboardPollDelayMs(3_600_000))
     }
     @Test fun 分段是256KiB的倍數() = assertEquals(0L, UPLOAD_CHUNK_BYTES % (256 * 1024))
+
+    // ---- 說明與標籤 ----
+
+    @Test fun 說明附上選的標籤() = assertEquals("礁溪兩天\n\n#礁溪 #溫泉", youtubeDescription("礁溪兩天", listOf("礁溪", "溫泉")))
+    @Test fun 說明空白只有標籤() = assertEquals("#a", youtubeDescription("  ", listOf("a")))
+    @Test fun 沒有標籤只清洗() = assertEquals("＜hi＞", youtubeDescription(" <hi> ", emptyList()))
+    @Test fun 說明已有的hashtag不重複附() =
+        assertEquals("去 #礁溪 玩\n\n#溫泉", youtubeDescription("去 #礁溪 玩", listOf("礁溪", "溫泉")))
+    @Test fun hashtag去掉空白與標點() {
+        assertEquals("#Taipei101", hashtagOf("Taipei 101"))
+        assertEquals("#跨年", hashtagOf("跨年!"))
+    }
+    @Test fun 全是標點的標籤不附() {
+        assertEquals(null, hashtagOf("!!!"))
+        assertEquals("x", youtubeDescription("x", listOf("!!!")))
+    }
+    @Test fun 超過5000位元組從本文截斷保留標籤() {
+        val result = youtubeDescription("字".repeat(2000), listOf("a"))
+        assertTrue(result.endsWith("\n\n#a"))
+        assertTrue(result.toByteArray(Charsets.UTF_8).size <= 5000)
+        assertTrue(result.startsWith("字"))
+    }
+    @Test fun 標籤去重去角括號() = assertEquals(listOf("a", "b"), youtubeTags(listOf(" a ", "A", "<b>", "")))
+    @Test fun 加總超過500字元後面的不送() =
+        assertEquals(45, youtubeTags((10..69).map { "tag-num-$it" }).size)
+    @Test fun 有空格的標籤多算2() = assertEquals(listOf("a b"), youtubeTags(listOf("a b", "x".repeat(495))))
+
     // ---- 每日額度重置時間（美國太平洋時間午夜＋5 分鐘） ----
 
     private fun ms(iso: String) = OffsetDateTime.parse(iso).toInstant().toEpochMilli()
