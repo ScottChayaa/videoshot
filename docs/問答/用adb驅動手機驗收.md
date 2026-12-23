@@ -58,6 +58,9 @@
   adb shell wm size reset && adb shell wm density reset
   ```
 
+- **`input text` 打英文前先確認鍵盤是英文**：鍵盤停在注音時，送進去的英文字母會被當成注音鍵、變成注音或選字
+  - 先截圖看鍵盤：Gboard 的空白鍵寫「QWERTY」才是英文；是注音就點鍵盤上的地球鍵切過去，打完再切回原本的
+  - 不要用 `adb shell ime set` 換掉系統輸入法（手機是 scott 的，改的是他的設定）
 - 開 app 用 `adb shell am start -n com.xenyaa.videoshot/.MainActivity`；開發測試版有兩個桌面圖示，`monkey -p` 可能打開「元件總覽」
 - 測「沒網路」要 Wi-Fi 與行動數據一起關，再 `ping` 確認真的斷了；行動數據的設定值讀起來是 0 也可能還連得上：
 
