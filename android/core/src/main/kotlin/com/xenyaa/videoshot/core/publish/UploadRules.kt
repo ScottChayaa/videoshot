@@ -47,13 +47,13 @@ fun hashtagOf(tag: String): String? {
 }
 
 /**
- * 轉成 YouTube 收得下的說明：本文清洗後空一行附上 [tags] 的 hashtag（本文已有的不重複），
+ * 轉成 YouTube 收得下的說明：本文清洗後空一行附上 [tags] 的 hashtag（本文已有的不重複、不分大小寫），
  * 超過 5,000 位元組（UTF-8）從本文尾端截（code point 不切半），標籤那行保留。
  */
 fun youtubeDescription(body: String, tags: List<String>): String {
     val cleaned = cleanText(body)
-    val written = HASHTAG_REGEX.findAll(cleaned).map { it.value }.toSet()
-    val hashtags = tags.mapNotNull(::hashtagOf).distinct().filterNot { it in written }.joinToString(" ")
+    val written = HASHTAG_REGEX.findAll(cleaned).map { it.value.lowercase() }.toSet()
+    val hashtags = tags.mapNotNull(::hashtagOf).distinct().filterNot { it.lowercase() in written }.joinToString(" ")
     val reserved = if (hashtags.isEmpty()) 0 else hashtags.utf8Size() + 2 // 2 = 空一行的兩個換行
     val head = cleaned.takeUtf8Bytes(DESCRIPTION_MAX_BYTES - reserved).trimEnd()
     return listOf(head, hashtags).filter { it.isNotEmpty() }.joinToString("\n\n")
