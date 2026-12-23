@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.core.draft
 
+import com.xenyaa.videoshot.core.clipinfo.CaptureHints
 import com.xenyaa.videoshot.core.details.ShotDetails
 import com.xenyaa.videoshot.core.details.normalizeTags
 import com.xenyaa.videoshot.core.youtube.VideoMeta
@@ -25,6 +26,7 @@ import kotlinx.serialization.json.Json
  *        有這兩欄，續做時**不必等網路**就能把縮圖牆畫出來（2026-10-18，實測重抓 watch page 要 0.9～1 秒）。
  *        spec 裡的簽章可能過期，但 sheet 多半已經在本機；本機沒有的那幾張下載碰到 403 會自己重抓 spec。
  *        舊版存的草稿沒有這兩欄（都是 null）→ 續做時照舊先抓 watch page
+ * @param clipHints 剪輯上傳完接回精靈時帶來的預填圖資（階段 29）；一般取圖與舊草稿是 null
  */
 @Serializable
 data class DraftPayload(
@@ -38,6 +40,7 @@ data class DraftPayload(
     val details: Map<String, DraftDetails> = emptyMap(),
     val sbSpec: String? = null,
     val meta: DraftMeta? = null,
+    val clipHints: CaptureHints? = null,
 )
 
 /** 草稿裡存的影片資訊（watch page 的 [VideoMeta]，少了 videoId —— 草稿本身就有）。 */

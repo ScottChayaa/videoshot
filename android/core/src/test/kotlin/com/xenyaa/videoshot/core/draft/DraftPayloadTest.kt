@@ -1,5 +1,7 @@
 package com.xenyaa.videoshot.core.draft
 
+import com.xenyaa.videoshot.core.clipinfo.CaptureHints
+import com.xenyaa.videoshot.core.clipinfo.HintSpan
 import com.xenyaa.videoshot.core.details.ShotDetails
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -60,6 +62,19 @@ class DraftPayloadTest {
         assertNull(decoded.sbSpec)
         assertNull(decoded.meta)
         assertEquals(listOf(1), decoded.selected)
+    }
+
+    @Test
+    fun 草稿帶預填來回不變() {
+        val hints = CaptureHints(listOf("溫泉"), listOf(HintSpan(0, 3000, null, "2026-12-20")))
+        val withHints = payload.copy(clipHints = hints)
+        assertEquals(withHints, DraftCodec.decode(DraftCodec.encode(withHints)))
+    }
+
+    @Test
+    fun 舊草稿沒有clipHints() {
+        val old = """{"videoId":"v1","step":2,"level":3,"frameCount":4}"""
+        assertNull(DraftCodec.decode(old)!!.clipHints)
     }
 
     @Test
