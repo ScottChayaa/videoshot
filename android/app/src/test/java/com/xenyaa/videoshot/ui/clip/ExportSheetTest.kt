@@ -310,7 +310,7 @@ class ExportSheetTest {
     }
 
     @Test
-    fun 欄位最多列兩個_多的顯示加N() {
+    fun 標籤少時欄位全列_沒有加N() {
         show(suggestions = twoSuggestions, libraryTags = listOf("溫泉"))
 
         openTagPicker()
@@ -319,7 +319,24 @@ class ExportSheetTest {
         row("溫泉").performClick()
         compose.onNodeWithText("確定").performClick()
 
-        compose.onNodeWithText("＋1").assertIsDisplayed()
+        listOf("礁溪", "重訓", "溫泉").forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed() }
+        compose.onNodeWithText("＋", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun 標籤多時欄位放滿兩行_放不下的寫加N() {
+        val tags = (1..30).map { "標籤$it" }
+        compose.setContent {
+            VideoshotTheme {
+                ExportTags(tags = tags, onClick = {}, locationPermissionNeeded = false, onRequestLocation = {})
+            }
+        }
+
+        val shown = tags.count { runCatching { compose.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed() }.isSuccess }
+        // 不是固定只列 2 個：放得下的都列；N＝沒列出的數量
+        assert(shown > 2) { "只列了 $shown 個" }
+        assert(shown < tags.size) { "30 個不該兩行就放得下" }
+        compose.onNodeWithText("＋${tags.size - shown}", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test

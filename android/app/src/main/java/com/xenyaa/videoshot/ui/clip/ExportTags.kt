@@ -5,8 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,9 +36,6 @@ import com.xenyaa.videoshot.ui.icons.VsIcons
 import com.xenyaa.videoshot.ui.theme.AppTheme
 import com.xenyaa.videoshot.ui.theme.focusRing
 
-/** 欄位裡最多列幾個已選的標籤，多的寫「＋N」（同首頁篩選抽屜的欄位） */
-private const val FIELD_MAX_SHOWN = 2
-
 private const val PLACEHOLDER = "選擇或新增標籤"
 
 /** 標籤選擇器的選項：素材推出的建議在前、圖庫既有標籤在後，不分大小寫去重、保留先出現的寫法 */
@@ -50,7 +47,6 @@ internal fun exportTagOptions(suggested: List<TagSuggestion>, library: List<Stri
  * 一個可點的欄位（跟錄影日期、公開狀態同一種框；列出已選的迷你標籤，沒選時寫提示字）、下面一行小字。
  * 點欄位呼叫 [onClick]，由呼叫端開標籤選擇器。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExportTags(
     tags: List<String>,
@@ -94,24 +90,7 @@ internal fun ExportTags(
             if (tags.isEmpty()) {
                 Text(PLACEHOLDER, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = AppTheme.colors.textDim)
             } else {
-                // 最多兩行：名稱很長一行放不下就換行，單一名稱太長加省略號（同首頁篩選抽屜的欄位）
-                FlowRow(
-                    Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                    maxLines = 2,
-                ) {
-                    tags.take(FIELD_MAX_SHOWN).forEach { VsTagChip(it, ChipKind.TAG, size = ChipSize.Mini, singleLine = true) }
-                }
-                if (tags.size > FIELD_MAX_SHOWN) {
-                    Text(
-                        "＋${tags.size - FIELD_MAX_SHOWN}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AppTheme.colors.textDim,
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                    )
-                }
+                TwoLineTags(tags, Modifier.weight(1f))
             }
             Icon(VsIcons.ChevronRight, contentDescription = null, tint = AppTheme.colors.textDim, modifier = Modifier.size(20.dp))
         }
@@ -121,5 +100,82 @@ internal fun ExportTags(
             color = AppTheme.colors.textDim,
             modifier = Modifier.padding(top = AppTheme.spacing.s1),
         )
+    }
+}
+
+/**
+ * 已選的迷你標籤由左到右排，最多兩行：放得下的全列，放不下的在第二行尾端寫「＋N」（N＝沒列出的數量）。
+ * 單一名稱太長加省略號。Compose 的 `FlowRow` 溢出指示（`FlowRowOverflow`）1.8 起已棄用，所以自己排
+ */
+@Composable
+private fun TwoLineTags(tags: List<String>, modifier: Modifier = Modifier) {
+    val gap = AppTheme.spacing.s2
+    val moreStyle = MaterialTheme.typography.bodyMedium
+    val moreColor = AppTheme.colors.textDim
+    SubcomposeLayout(modifier) { constraints ->
+        val maxWidth = constraints.maxWidth
+        val gapPx = gap.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val chips = subcompose("chips") {
+            tags.forEach { VsTagChip(it, ChipKind.TAG, size = ChipSize.Mini, singleLine = true) }
+        }.map { it.measure(loose) }
+
+        // 依序排進兩行，第二行尾端留 [reserve] 給「＋N」；回傳每個排進去的 (行, x)
+        fun pack(reserve: Int): List<Pair<Int, Int>> {
+            val spots = mutableListOf<Pair<Int, Int>>()
+            var line = 0
+            var x = 0
+            for (chip in chips) {
+                val limit = if (line == 0) maxWidth else maxWidth - reserve
+                val start = if (x == 0) 0 else x + gapPx
+                if (start + chip.width <= limit) {
+                    spots += line to start
+                    x = start + chip.width
+                } else if (line == 0) {
+                    line = 1
+                    x = 0
+                    if (chip.width > maxWidth - reserve) break
+                    spots += line to 0
+                    x = chip.width
+                } else {
+                    break
+                }
+            }
+            return spots
+        }
+
+        var spots = pack(0)
+        var more: Placeable? = null
+        if (spots.size < chips.size) {
+            // 「＋N」的寬度跟 N 的位數有關：留了位置後列得更少、N 變大，就用新的 N 再量一次，直到 N 不再變
+            var hidden = chips.size - spots.size
+            while (true) {
+                val indicator = subcompose("more$hidden") {
+                    Text("＋$hidden", style = moreStyle, color = moreColor, maxLines = 1, overflow = TextOverflow.Clip)
+                }.single().measure(loose)
+                spots = pack(indicator.width + gapPx)
+                if (chips.size - spots.size == hidden) {
+                    more = indicator
+                    break
+                }
+                hidden = chips.size - spots.size
+            }
+        }
+
+        val lineHeights = IntArray(2)
+        spots.forEachIndexed { i, (line, _) -> lineHeights[line] = maxOf(lineHeights[line], chips[i].height) }
+        more?.let { lineHeights[1] = maxOf(lineHeights[1], it.height) }
+        val height = lineHeights.sum()
+        layout(maxWidth, height) {
+            spots.forEachIndexed { i, (line, x) ->
+                val top = if (line == 0) 0 else lineHeights[0]
+                chips[i].placeRelative(x, top + (lineHeights[line] - chips[i].height) / 2)
+            }
+            more?.let { indicator ->
+                val lastOnSecond = spots.indices.lastOrNull { spots[it].first == 1 }
+                val x = lastOnSecond?.let { spots[it].second + chips[it].width + gapPx } ?: 0
+                indicator.placeRelative(x, lineHeights[0] + (lineHeights[1] - indicator.height) / 2)
+            }
+        }
     }
 }
