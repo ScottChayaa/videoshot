@@ -51,7 +51,7 @@ class GeocoderPlaceNamer(
                 })
             }
         } else {
-            // Android 13 以下只有同步版，中斷不了：丟到背景執行緒，逾時或取消就不等它、結果丟掉
+            // Android 12 以下（API 32 以下）只有同步版，中斷不了：丟到背景執行緒，逾時或取消就不等它、結果丟掉
             suspendCancellableCoroutine { cont ->
                 io.asExecutor().execute {
                     @Suppress("DEPRECATION")

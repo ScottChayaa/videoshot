@@ -31,7 +31,7 @@ fun interface MediaFactsReader {
     /**
      * 依 [sources] 的順序回傳讀得到的那些；查不到的（已刪除、沒權限）不在結果裡，不丟例外。
      * [withLocation] 是 false（沒有照片位置權限）時照片不讀位置、`latLng` 是 null；
-     * 影片照樣用一般網址讀（官方文件說讀影片位置不需要另外的權限，⏳ 實機確認系統會不會拿掉）。
+     * 影片照樣用一般網址讀（官方文件說讀影片位置不需要另外的權限，但 Android 17 實機沒有這個權限時影片也讀不到位置）。
      */
     suspend fun read(sources: List<ClipSource>, withLocation: Boolean): List<RawSourceFacts>
 }

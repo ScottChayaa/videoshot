@@ -63,6 +63,8 @@ class UploadRulesTest {
     @Test fun 加總超過500字元後面的不送() =
         assertEquals(45, youtubeTags((10..69).map { "tag-num-$it" }).size)
     @Test fun 有空格的標籤多算2() = assertEquals(listOf("a b"), youtubeTags(listOf("a b", "x".repeat(495))))
+    @Test fun 標籤裡的逗號換成空白() =
+        assertEquals(listOf("台中 大雅", "a b"), youtubeTags(listOf("台中,大雅", "a，b", ",", " ，")))
 
     // ---- 每日額度重置時間（美國太平洋時間午夜＋5 分鐘） ----
 

@@ -254,7 +254,7 @@ class ClipUploadRunnerTest {
     }
 
     @Test fun `上傳帶說明與標籤`() = runTest {
-        val id = start(description = "本文", tags = listOf("a"))
+        val id = start(description = "本文", tags = listOf("a", "A"))
 
         runner().run(id)
 

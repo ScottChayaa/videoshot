@@ -90,7 +90,7 @@ fun ExportSheet(
     snackbarHostState: SnackbarHostState? = null,
     defaultRecordingDate: String? = null,
 ) {
-    var title by remember { mutableStateOf(defaultTitle) }
+    var title by rememberSaveable { mutableStateOf(defaultTitle) }
     var description by rememberSaveable { mutableStateOf("") }
     var tags by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var tagPickerOpen by remember { mutableStateOf(false) }

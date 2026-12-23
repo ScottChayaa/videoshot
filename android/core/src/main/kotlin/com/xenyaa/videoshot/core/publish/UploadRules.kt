@@ -75,12 +75,12 @@ private fun String.takeUtf8Bytes(maxBytes: Int): String {
 }
 
 /**
- * 轉成 `snippet.tags`：去角括號與頭尾空白、丟掉空的、不分大小寫去重；
+ * 轉成 `snippet.tags`：去角括號、逗號（半形、全形）換成空白（YouTube 遇到逗號會整支拒收）、去頭尾空白、丟掉空的、不分大小寫去重；
  * 加總超過 500 字元（標籤之間的逗號算 1、有空格的標籤多算 2）後面的不送。
  */
 fun youtubeTags(tags: List<String>): List<String> {
     var total = -1 // 第一個標籤前面沒有逗號
-    return tags.map { it.replace("<", "").replace(">", "").trim() }
+    return tags.map { it.replace("<", "").replace(">", "").replace(',', ' ').replace('，', ' ').trim() }
         .filter { it.isNotEmpty() }
         .distinctBy { it.lowercase() }
         .takeWhile {
