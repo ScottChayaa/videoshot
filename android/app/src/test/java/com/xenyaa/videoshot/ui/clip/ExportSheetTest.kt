@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
@@ -380,6 +381,15 @@ class ExportSheetTest {
         compose.onNodeWithText("允許").performClick()
 
         assertEquals(1, asked)
+    }
+
+    @Test
+    fun 允許那一行在欄位下的小字之後() {
+        show(locationPermissionNeeded = true)
+
+        val hintBottom = compose.onNodeWithText("選的標籤也會以 #標籤 附在『說明』欄位底部").getUnclippedBoundsInRoot().bottom
+        val permissionTop = compose.onNodeWithText("請允許讀取照片權限，將會自動補上建議地點").getUnclippedBoundsInRoot().top
+        assertTrue("權限那一行要在小字下面：$permissionTop < $hintBottom", permissionTop >= hintBottom)
     }
 
     @Test

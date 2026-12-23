@@ -203,7 +203,7 @@ internal fun VsFieldLabel(label: String, labelAccent: Boolean?, required: Boolea
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-            color = if (labelAccent == true) colors.accent else colors.textDim,
+            color = if (labelAccent == true) colors.accent else colors.text,
         )
         if (required) {
             // 緊貼在標籤後面（抵掉列的間距）；TalkBack 唸「必填」不唸星號

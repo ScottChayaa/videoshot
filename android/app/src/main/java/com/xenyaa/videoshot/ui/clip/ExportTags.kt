@@ -43,8 +43,9 @@ internal fun exportTagOptions(suggested: List<TagSuggestion>, library: List<Stri
     (suggested.map { it.name } + library).distinctBy { it.trim().lowercase() }
 
 /**
- * 導出抽屜的標籤區（規格第十九節「導出」的「標籤」）：欄位標籤「標籤」、沒有照片位置權限時的【允許】那一行、
- * 一個可點的欄位（跟錄影日期、公開狀態同一種框；列出已選的迷你標籤，沒選時寫提示字）、下面一行小字。
+ * 導出抽屜的標籤區（規格第十九節「導出」的「標籤」）：欄位標籤「標籤」、
+ * 一個可點的欄位（跟錄影日期、公開狀態同一種框；列出已選的迷你標籤，沒選時寫提示字）、下面一行小字、
+ * 沒有照片位置權限時再接【允許】那一行（小按鈕，不把列撐高）。
  * 點欄位呼叫 [onClick]，由呼叫端開標籤選擇器。
  */
 @Composable
@@ -58,21 +59,6 @@ internal fun ExportTags(
     val shape = RoundedCornerShape(AppTheme.radii.sm)
     Column(modifier.fillMaxWidth()) {
         VsFieldLabel("標籤", labelAccent = null)
-        if (locationPermissionNeeded) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
-            ) {
-                Text(
-                    "請允許讀取照片權限，將會自動補上建議地點",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AppTheme.colors.textDim,
-                    modifier = Modifier.weight(1f),
-                )
-                VsButton("允許", onRequestLocation, variant = ButtonVariant.Quiet)
-            }
-        }
         Row(
             Modifier.fillMaxWidth()
                 .focusRing(shape)
@@ -100,6 +86,21 @@ internal fun ExportTags(
             color = AppTheme.colors.textDim,
             modifier = Modifier.padding(top = AppTheme.spacing.s1),
         )
+        if (locationPermissionNeeded) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.s2),
+            ) {
+                Text(
+                    "請允許讀取照片權限，將會自動補上建議地點",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppTheme.colors.textDim,
+                    modifier = Modifier.weight(1f),
+                )
+                VsButton("允許", onRequestLocation, variant = ButtonVariant.Secondary, compact = true)
+            }
+        }
     }
 }
 

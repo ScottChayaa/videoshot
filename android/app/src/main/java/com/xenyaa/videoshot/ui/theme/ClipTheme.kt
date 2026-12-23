@@ -21,7 +21,8 @@ val ClipPalette = Palette(
     surface = Color(0xFF222225),
     surface2 = Color(0xFF1C1C1F),
     border = Color(0xFF242427),
-    borderStrong = Color(0xFF3A3A3F),
+    // 調色盤頁是 #3A3A3F，欄位框在卡片上只有 1.40:1、跟抽屜幾乎同色；調亮到過非文字元素 3:1（3.04:1，2026-12-23）
+    borderStrong = Color(0xFF6C6C72),
 
     text = Color(0xFFF2F2F3),
     textDim = Color(0xFFA5A5AB),

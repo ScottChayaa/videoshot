@@ -30,7 +30,7 @@ import com.xenyaa.videoshot.ui.theme.AppTheme
 import com.xenyaa.videoshot.ui.theme.focusRing
 
 /**
- * 下拉欄位（原型查詢頁的時間欄位 `.qfield`＋`.qfield-label`）：標籤在上（15 Medium `textDim`、下距 8），
+ * 下拉欄位（原型查詢頁的時間欄位 `.qfield`＋`.qfield-label`）：標籤在上（15 Medium `text`、下距 8，跟 [VsFieldLabel] 同色），
  * 欄位 `surface` 底、1dp `borderStrong`、圓角 8、內距 12，值 17，右側 [VsIcons.ChevronDown]。
  * 點擊交給呼叫端（開月份挑選）。整個欄位是一顆按鈕，TalkBack 唸「{label}：{value}」
  * （上方的標籤文字不另外進語意，免得重複唸）。
@@ -43,7 +43,7 @@ fun VsSelectField(label: String, value: String, onClick: () -> Unit, modifier: M
             label,
             Modifier.padding(bottom = AppTheme.spacing.s2).clearAndSetSemantics {},
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-            color = AppTheme.colors.textDim,
+            color = AppTheme.colors.text,
         )
         Row(
             Modifier.fillMaxWidth()
