@@ -2,9 +2,11 @@ package com.xenyaa.videoshot.wizard
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.xenyaa.videoshot.core.clipinfo.CaptureHints
 import com.xenyaa.videoshot.core.details.DetailsPatch
 import com.xenyaa.videoshot.core.details.ShotDetails
 import com.xenyaa.videoshot.core.details.eventDateOf
+import com.xenyaa.videoshot.core.details.normalizeTags
 import com.xenyaa.videoshot.core.draft.DraftCodec
 import com.xenyaa.videoshot.core.draft.DraftManual
 import com.xenyaa.videoshot.core.draft.DraftPayload
@@ -40,6 +42,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.roundToLong
 
 /**
  * 精靈的流程狀態。放在 ViewModel 是為了**轉螢幕不丟東西** ——
@@ -182,6 +185,12 @@ class WizardViewModel(
     /** 正在接上的草稿：從進場切到目標步驟（畫骨架屏）開始，到勾選與圖資還原完為止；失敗時也留著。 */
     private var resuming: DraftPayload? = null
 
+    /**
+     * 從剪輯接回時帶來的預填圖資（規格第十九節「完成後」第 4 點）
+     * 跟著存進草稿、續做時讀回；開別支影片（[openRecent]）、完成或放棄（[resetToStart]）就丟掉
+     */
+    private var clipHints: CaptureHints? = null
+
     /** 續做接不上的原因（沒網路、影片抓不到）。第二步就地顯示，按【重試】再接一次。 */
     private val _resumeError = MutableStateFlow<String?>(null)
     val resumeError: StateFlow<String?> = _resumeError.asStateFlow()
@@ -227,6 +236,7 @@ class WizardViewModel(
         resuming = payload
         _resumeError.value = null
         hasDraft = true
+        clipHints = payload.clipHints
         // 直接設、不走 goTo：狀態機還沒建，goTo 會去存草稿、建第三步
         _step.value = if (payload.step >= 3) WizardStep.DETAILS else WizardStep.PICK
         resumeJob = viewModelScope.launch {
@@ -309,6 +319,7 @@ class WizardViewModel(
         val state3 = _step3.value?.state?.value
         // 在協程外先取：back() 呼叫完馬上換步驟，協程裡再讀就變成上一步了
         val stepOrder = _step.value.order
+        val hints = clipHints
         viewModelScope.launch {
             val payload = DraftPayload(
                 videoId = video.videoId,
@@ -328,6 +339,7 @@ class WizardViewModel(
                 // 續做時不必等網路就畫得出縮圖牆（見 [resumeDraft]）
                 sbSpec = video.page.storyboardSpec,
                 meta = video.page.meta?.toDraftMeta(),
+                clipHints = hints,
             )
             runCatching { data.saveDraft(DraftCodec.encode(payload)) }
         }
@@ -439,11 +451,12 @@ class WizardViewModel(
 
     /**
      * 從剪輯「已完成」的任務直接開 [videoId] 的第二步（跳過第一步；使用者已經同意放棄別支草稿）。
+     * [hints] 是任務導出時算好的預填圖資，第三步用它預填（分享進來的沒有）
      * 別支的草稿**先清完**才開這支 —— `clearDraft` 是整列刪，晚一步會把這支剛存的草稿一起清掉。
      * 在 [viewModelScope] 裡跑完，呼叫端的 scope 被取消也不會停在一半。
      * @return 進到第二步回 true；抓不到影片回 false（原因已經顯示在第一步）
      */
-    suspend fun openFromClip(videoId: String): Boolean = viewModelScope.async {
+    suspend fun openFromClip(videoId: String, hints: CaptureHints? = null): Boolean = viewModelScope.async {
         val others = setOfNotNull(_loaded.value?.videoId, pendingDraft?.videoId, resuming?.videoId) - videoId
         resumeJob?.cancel()
         resumeJob = null
@@ -454,6 +467,7 @@ class WizardViewModel(
         hasDraft = false
         _status.value = Step1Status.Idle
         resetToStart()
+        clipHints = hints
         others.forEach { runCatching { data.clearDraft(it) } }
         openRecentAndAwait(videoId) != null
     }.await()
@@ -464,6 +478,7 @@ class WizardViewModel(
         val stale = pendingDraft?.videoId
         pendingDraft = null
         resuming = null
+        clipHints = null
         _resumeError.value = null
         viewModelScope.launch {
             openRecentAndAwait(videoId) ?: return@launch
@@ -714,9 +729,16 @@ class WizardViewModel(
         val cells = state.selected.sortedBy { state.atSecOf(it) }.map {
             Step3Cell(cell = it, atSec = state.atSecOf(it), manual = state.isManual(it))
         }
+        val hints = clipHints
         val store = Step3Store(
             cells = cells,
             defaultEventDate = eventDateOf(video.page.meta?.publishedAt ?: "", fallback = today()),
+            // 從剪輯接回：依這一格在輸出影片的秒數找到那段素材的地點與拍攝日（規格第十九節「完成後」第 4 點）
+            prefill = { cell ->
+                hints?.spanAt((cell.atSec * 1000).roundToLong())?.let {
+                    ShotDetails(it.eventDate, place = it.place, tags = normalizeTags(hints.tags))
+                }
+            },
         )
         _step3.value = store
         // 上一批裁圖要先收掉 —— 它寫的是共用的 [cropped]，留著的話「回第二步再進來」會有兩批
@@ -850,6 +872,7 @@ class WizardViewModel(
         cropJob?.cancel()
         cropJob = null
         cropped = CropOutcome(emptyList(), emptyList())
+        clipHints = null
         _step.value = WizardStep.URL
         // 剛入庫的影片要出現在「最近取過的影片」清單最上面
         reloadRecent()

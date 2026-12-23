@@ -146,6 +146,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -1041,7 +1042,11 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                 onEnterWizard = { videoId, taskId ->
                     val popped = if (nav.current is Dest.ClipExport) nav.pop() ?: nav else nav
                     nav = popped.select(Tab.CAPTURE)
-                    scope.launch { if (wizardVm.openFromClip(videoId)) deleteExportTask(container.clipDeps, taskId) }
+                    scope.launch {
+                        // 導出時存的預填圖資（第三步預填地點、時間與標籤）；要在刪任務之前讀
+                        val hints = container.clipDeps.cacheRepo.editTask(taskId).first()?.captureHints
+                        if (wizardVm.openFromClip(videoId, hints)) deleteExportTask(container.clipDeps, taskId)
+                    }
                 },
             )
             SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())

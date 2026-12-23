@@ -272,4 +272,21 @@ class Step3StoreTest {
         fresh.applyToSelected(DetailsPatch(tags = listOf("玩水", "阿明")))
         assertEquals(setOf("阿明"), fresh.state.value.usedTags)
     }
+
+    // ---- 從剪輯接回的預填（階段 29）----
+
+    @Test
+    fun 預填的圖資當初始值且不算改過() {
+        val prefilled = ShotDetails("2026-12-20", place = "礁溪", tags = listOf("溫泉"))
+        val s = Step3Store(
+            cells = List(2) { Step3Cell(cell = it, atSec = it * 5.0, manual = false) },
+            defaultEventDate = "2026-01-01",
+            prefill = { cell -> if (cell.cell == 0) prefilled else null },
+        )
+        assertEquals(prefilled, s.state.value.details[0])
+        assertFalse(s.state.value.details[0]!!.applied)
+        assertEquals(ShotDetails(eventDate = "2026-01-01"), s.state.value.details[1])
+        assertEquals(emptySet<String>(), s.state.value.usedPlaces)
+        assertEquals(emptySet<String>(), s.state.value.usedTags)
+    }
 }

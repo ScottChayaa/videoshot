@@ -1,6 +1,9 @@
 package com.xenyaa.videoshot.wizard
 
 import com.xenyaa.videoshot.capture.ManualImageStore
+import com.xenyaa.videoshot.core.clipinfo.CaptureHints
+import com.xenyaa.videoshot.core.clipinfo.HintSpan
+import com.xenyaa.videoshot.core.details.ShotDetails
 import com.xenyaa.videoshot.core.draft.DraftCodec
 import com.xenyaa.videoshot.core.draft.DraftMeta
 import com.xenyaa.videoshot.core.draft.DraftPayload
@@ -73,9 +76,9 @@ class WizardFromClipTest {
         override suspend fun deleteDraftFiles(videoId: String) { log += "files:$videoId" }
     }
 
-    private fun vmWith(data: FakeData) = WizardViewModel(
+    private fun vmWith(data: FakeData, frameCount: Int = 4, intervalSec: Double = 10.0) = WizardViewModel(
         data = data,
-        frameSourceFactory = { FakeFrameSource.of(frameCount = 4, intervalSec = 10.0) },
+        frameSourceFactory = { FakeFrameSource.of(frameCount = frameCount, intervalSec = intervalSec) },
         strength = flowOf(FilterStrength.MEDIUM),
         manualImages = { videoId -> ManualImageStore(File(tmp.root, videoId)) },
         captureFor = { null },
@@ -179,5 +182,97 @@ class WizardFromClipTest {
         val open = async { vm.sharedOpen("v1") }
         advanceUntilIdle()
         assertEquals(SharedOpen.Resume, open.await())
+    }
+
+    // ---- 第三步預填（階段 29，規格第十九節「完成後」第 4 點）----
+
+    /** 輸出影片 0～3 秒在礁溪（12/20）、3～8 秒在羅東（12/21），導出時選了「溫泉」 */
+    private val hints = CaptureHints(
+        tags = listOf("溫泉"),
+        spans = listOf(
+            HintSpan(0, 3000, "礁溪", "2026-12-20"),
+            HintSpan(3000, 8000, "羅東", "2026-12-21"),
+        ),
+    )
+
+    /** 一秒一格的牆：格 1 是第 1 秒、格 5 是第 5 秒 */
+    private fun clipVm(data: FakeData) = vmWith(data, frameCount = 10, intervalSec = 1.0)
+
+    /** 第二步勾第 1 秒與第 5 秒的格子，進第三步 */
+    private fun WizardViewModel.pickOneAndFive() {
+        step2.value!!.toggle(1)
+        step2.value!!.toggle(5)
+        goTo(WizardStep.DETAILS)
+    }
+
+    @Test
+    fun 從剪輯進來第三步預填地點時間標籤() = runTest(dispatcher) {
+        val vm = clipVm(FakeData(null))
+        advanceUntilIdle()
+        val entered = async { vm.openFromClip("x9", hints) }
+        advanceUntilIdle()
+        assertTrue(entered.await())
+
+        vm.pickOneAndFive(); advanceUntilIdle()
+
+        val details = vm.step3.value!!.state.value.details
+        assertEquals(ShotDetails("2026-12-20", place = "礁溪", tags = listOf("溫泉")), details[1])
+        assertEquals(ShotDetails("2026-12-21", place = "羅東", tags = listOf("溫泉")), details[5])
+    }
+
+    @Test
+    fun 續做草稿還有預填() = runTest(dispatcher) {
+        val data = FakeData(null)
+        val vm = clipVm(data)
+        advanceUntilIdle()
+        val entered = async { vm.openFromClip("x9", hints) }
+        advanceUntilIdle()
+        assertTrue(entered.await())
+        vm.step2.value!!.toggle(1)
+        vm.step2.value!!.toggle(5)
+        vm.goTo(WizardStep.PICK); advanceUntilIdle() // 存一次草稿（含勾選）
+
+        // app 重開：新的 ViewModel 從磁碟上的草稿續做
+        val again = clipVm(FakeData(data.stored))
+        advanceUntilIdle()
+        again.onEnter(); advanceUntilIdle()
+        assertEquals(WizardStep.PICK, again.step.value)
+        again.goTo(WizardStep.DETAILS); advanceUntilIdle()
+
+        val details = again.step3.value!!.state.value.details
+        assertEquals(ShotDetails("2026-12-20", place = "礁溪", tags = listOf("溫泉")), details[1])
+        assertEquals(ShotDetails("2026-12-21", place = "羅東", tags = listOf("溫泉")), details[5])
+    }
+
+    @Test
+    fun 開別支影片不預填() = runTest(dispatcher) {
+        val vm = clipVm(FakeData(null))
+        advanceUntilIdle()
+        val entered = async { vm.openFromClip("x9", hints) }
+        advanceUntilIdle()
+        assertTrue(entered.await())
+
+        vm.openRecent("v2"); advanceUntilIdle()
+        assertEquals("v2", vm.loaded.value?.videoId)
+        vm.pickOneAndFive(); advanceUntilIdle()
+
+        val details = vm.step3.value!!.state.value.details
+        assertEquals(ShotDetails(eventDate = "2026-10-31"), details[1])
+        assertEquals(ShotDetails(eventDate = "2026-10-31"), details[5])
+    }
+
+    @Test
+    fun 沒有預填照舊() = runTest(dispatcher) {
+        val vm = clipVm(FakeData(null))
+        advanceUntilIdle()
+        val entered = async { vm.openFromClip("x9", null) }
+        advanceUntilIdle()
+        assertTrue(entered.await())
+
+        vm.pickOneAndFive(); advanceUntilIdle()
+
+        val details = vm.step3.value!!.state.value.details
+        assertEquals(ShotDetails(eventDate = "2026-10-31"), details[1])
+        assertEquals(ShotDetails(eventDate = "2026-10-31"), details[5])
     }
 }

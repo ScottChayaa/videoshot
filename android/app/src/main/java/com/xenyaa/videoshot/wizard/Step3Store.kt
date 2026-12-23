@@ -76,16 +76,19 @@ data class Step3State(
  * 用普通 JUnit 就測得完，與 [Step2Store] 同一個取捨。
  *
  * @param defaultEventDate 每一格的時間預設值（YouTube 上傳日期，見 `eventDateOf`）
+ * @param prefill 這一格的預填圖資（從剪輯接回時，規格第十九節「完成後」第 4 點）；null 用預設值
+ *        預填不算這一輪改過（`applied` 照它給的）、也不記成最近使用；草稿的 [restore] 會蓋過它
  */
 class Step3Store(
     cells: List<Step3Cell>,
     private val defaultEventDate: String,
+    prefill: (Step3Cell) -> ShotDetails? = { null },
 ) {
 
     private val _state = MutableStateFlow(
         Step3State(
             cells = cells,
-            details = cells.associate { it.cell to ShotDetails(eventDate = defaultEventDate) },
+            details = cells.associate { it.cell to (prefill(it) ?: ShotDetails(eventDate = defaultEventDate)) },
             // 進場預設全選：第二步剛勾完的那些，多數情況第一輪就是要一起填
             selected = cells.map { it.cell }.toSet(),
         )
