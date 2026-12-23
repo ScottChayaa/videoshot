@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
@@ -99,6 +100,28 @@ class OkHttpYoutubeUploaderTest {
         assertEquals("/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status,recordingDetails", recorded.target)
         val body = Json.parseToJsonElement(recorded.body!!.utf8()).jsonObject
         assertEquals("2026-10-18T00:00:00.000Z", body["recordingDetails"]!!.jsonObject["recordingDate"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun 送說明與標籤() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Location", sessionUrl()).build())
+
+        uploader.startSession("tok", "t", 1L, description = "x", tags = listOf("a", "b"))
+
+        val body = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body!!.utf8()).jsonObject
+        val snippet = body["snippet"]!!.jsonObject
+        assertEquals("x", snippet["description"]!!.jsonPrimitive.content)
+        assertEquals(listOf("a", "b"), snippet["tags"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test
+    fun 沒有標籤不送tags欄() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Location", sessionUrl()).build())
+
+        uploader.startSession("tok", "t", 1L)
+
+        val body = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body!!.utf8()).jsonObject
+        assertFalse(body["snippet"]!!.jsonObject.containsKey("tags"))
     }
 
     @Test

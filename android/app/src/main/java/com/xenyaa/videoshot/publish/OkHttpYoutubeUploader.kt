@@ -17,10 +17,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -47,11 +49,14 @@ class OkHttpYoutubeUploader(
         sizeBytes: Long,
         privacy: UploadPrivacy,
         recordingDate: String?,
+        description: String,
+        tags: List<String>,
     ): String = withContext(io) {
         val metadata = buildJsonObject {
             putJsonObject("snippet") {
                 put("title", title)
-                put("description", "")
+                put("description", description)
+                if (tags.isNotEmpty()) putJsonArray("tags") { tags.forEach { add(it) } }
                 put("categoryId", "22")
             }
             putJsonObject("status") {

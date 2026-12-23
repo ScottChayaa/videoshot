@@ -88,12 +88,24 @@ class ClipUploadRunnerTest {
 
         val privacies = mutableListOf<UploadPrivacy>()
         val recordingDates = mutableListOf<String?>()
+        val descriptions = mutableListOf<String>()
+        val tagLists = mutableListOf<List<String>>()
 
-        override suspend fun startSession(token: String, title: String, sizeBytes: Long, privacy: UploadPrivacy, recordingDate: String?): String {
+        override suspend fun startSession(
+            token: String,
+            title: String,
+            sizeBytes: Long,
+            privacy: UploadPrivacy,
+            recordingDate: String?,
+            description: String,
+            tags: List<String>,
+        ): String {
             calls += "start"
             starts += Triple(token, title, sizeBytes)
             privacies += privacy
             recordingDates += recordingDate
+            descriptions += description
+            tagLists += tags
             return startScript.removeFirstOrNull()?.invoke() ?: "https://upload/session-${++sessions}"
         }
 
@@ -171,8 +183,10 @@ class ClipUploadRunnerTest {
         size: Long = SIZE,
         privacy: UploadPrivacy = UploadPrivacy.UNLISTED,
         recordingDate: String? = null,
+        description: String = "",
+        tags: List<String> = emptyList(),
     ): Long {
-        val id = repo.startEditTask(draft, title, true, 1L, privacy, recordingDate)
+        val id = repo.startEditTask(draft, title, true, 1L, privacy, recordingDate, description, tags)
         repo.setEditTaskReadyToUpload(id, 0, 2L)
         if (url != null) repo.setEditTaskUploadUrl(id, url, 2L)
         repo.urlWrites.clear()
@@ -237,6 +251,15 @@ class ClipUploadRunnerTest {
         runner().run(id)
 
         assertEquals(listOf<String?>("2026-10-18"), uploader.recordingDates)
+    }
+
+    @Test fun `上傳帶說明與標籤`() = runTest {
+        val id = start(description = "本文", tags = listOf("a"))
+
+        runner().run(id)
+
+        assertEquals(listOf("本文\n\n#a"), uploader.descriptions)
+        assertEquals(listOf(listOf("a")), uploader.tagLists)
     }
 
     @Test fun `沒選的舊任務照非公開上傳並等縮圖`() = runTest {

@@ -7,6 +7,8 @@ import com.xenyaa.videoshot.core.publish.NETWORK_WAIT_MS
 import com.xenyaa.videoshot.core.publish.UPLOAD_CHUNK_BYTES
 import com.xenyaa.videoshot.core.publish.UploadErrorKind
 import com.xenyaa.videoshot.core.publish.nextQuotaResetMs
+import com.xenyaa.videoshot.core.publish.youtubeDescription
+import com.xenyaa.videoshot.core.publish.youtubeTags
 import com.xenyaa.videoshot.core.publish.youtubeTitle
 import com.xenyaa.videoshot.data.repo.CacheRepo
 import com.xenyaa.videoshot.data.repo.model.EditTask
@@ -118,7 +120,15 @@ class ClipUploadRunner(
                 val sessionUrl = url
                 when {
                     sessionUrl == null -> {
-                        val newUrl = uploader.startSession(accessToken, youtubeTitle(task.title), size, task.privacy, task.recordingDate)
+                        val newUrl = uploader.startSession(
+                            accessToken,
+                            youtubeTitle(task.title),
+                            size,
+                            task.privacy,
+                            task.recordingDate,
+                            youtubeDescription(task.description, task.tags),
+                            youtubeTags(task.tags),
+                        )
                         // 先存網址再傳：之後被殺或斷網才能從這個工作階段接著傳
                         repo.setEditTaskUploadUrl(id, newUrl, now())
                         url = newUrl

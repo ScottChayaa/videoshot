@@ -20,8 +20,9 @@ class UploadHttpException(val code: Int, val kind: UploadErrorKind) : Exception(
  */
 interface YoutubeUploader {
     /**
-     * 開一個可續傳工作階段（公開狀態照 [privacy]、說明留空），回傳上傳網址（`Location`）。
+     * 開一個可續傳工作階段（公開狀態照 [privacy]），回傳上傳網址（`Location`）。
      * [recordingDate]（`YYYY-MM-DD`）有值才送錄影日期。
+     * [description] 與 [tags] 原樣送出（呼叫端先照 YouTube 的限制轉好）；[tags] 空的就不送標籤欄。
      */
     suspend fun startSession(
         token: String,
@@ -29,6 +30,8 @@ interface YoutubeUploader {
         sizeBytes: Long,
         privacy: UploadPrivacy = UploadPrivacy.UNLISTED,
         recordingDate: String? = null,
+        description: String = "",
+        tags: List<String> = emptyList(),
     ): String
 
     /** 查工作階段目前收到幾個位元組；已收完時回影片編號。 */
