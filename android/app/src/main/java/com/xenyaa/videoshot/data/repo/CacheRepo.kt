@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.data.repo
 
+import com.xenyaa.videoshot.core.clipinfo.CaptureHints
 import com.xenyaa.videoshot.core.hd.HdCacheRow
 import com.xenyaa.videoshot.core.timeline.ClipDraft
 import com.xenyaa.videoshot.data.cache.entity.DraftEntity
@@ -66,6 +67,8 @@ interface CacheRepo {
      * 按【開始】：把 [draft] 變成一個輸出任務（`queued`、進度 0）並清掉剪輯草稿，
      * **同一個交易**——任務寫不進去時草稿原封不動。只留目前的時間軸、不留復原與重做紀錄。
      * @param autoUpload 輸出完成後是否自動上傳到 YouTube。
+     * @param description 說明原文；@param tags 選的標籤名稱。
+     * @param captureHints 給取圖精靈預填的圖資。
      * @param now Unix 毫秒。@return 新任務的編號。
      */
     suspend fun startEditTask(
@@ -75,6 +78,9 @@ interface CacheRepo {
         now: Long,
         privacy: UploadPrivacy = UploadPrivacy.UNLISTED,
         recordingDate: String? = null,
+        description: String = "",
+        tags: List<String> = emptyList(),
+        captureHints: CaptureHints? = null,
     ): Long
 
     /** 全部任務，新的在前。內容解不開的任務（理論上不會有）不列。 */

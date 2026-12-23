@@ -1,5 +1,6 @@
 package com.xenyaa.videoshot.data.repo.model
 
+import com.xenyaa.videoshot.core.clipinfo.CaptureHints
 import com.xenyaa.videoshot.core.timeline.ClipDraft
 
 /**
@@ -53,6 +54,7 @@ enum class UploadPrivacy(val apiValue: String, val label: String) {
  * [uploadUrl] 是 YouTube 可續傳上傳的工作階段網址（上傳中才有）；[videoId] 是上傳完成後 YouTube 給的影片編號。
  * [privacy] 是導出時選的公開狀態；[UploadPrivacy.PRIVATE] 上傳完直接算完成（私人影片抓不到縮圖，接不回取圖）。
  * [recordingDate] 是導出時填的錄影日期（`YYYY-MM-DD`），上傳時送給 YouTube；舊任務沒有就是 null，不送。
+ * [description] 與 [tags] 是導出時填的說明原文與選的標籤；[captureHints] 是給取圖精靈預填的圖資，舊任務沒有就是 null。
  */
 data class EditTask(
     val id: Long,
@@ -78,6 +80,9 @@ data class EditTask(
     val updatedAt: Long = createdAt,
     val privacy: UploadPrivacy = UploadPrivacy.UNLISTED,
     val recordingDate: String? = null,
+    val description: String = "",
+    val tags: List<String> = emptyList(),
+    val captureHints: CaptureHints? = null,
 ) {
     val durationMs: Long get() = draft.timeline.durationMs
 }

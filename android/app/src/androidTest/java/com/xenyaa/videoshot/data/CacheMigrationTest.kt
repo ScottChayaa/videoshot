@@ -1,6 +1,7 @@
 package com.xenyaa.videoshot.data
 
 import androidx.room.Room
+import androidx.room.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -330,6 +332,63 @@ class CacheMigrationTest {
             assertEquals(1234L, repo.thumbState(1)!!.hdBytes)
         } finally {
             v8db.close()
+        }
+    }
+
+    @Test fun v9到v10加說明標籤預填() = runTest {
+        val file = File(tmp.root, "cache-v9.db")
+        val payload = ClipDraftCodec.encode(
+            newClipDraft(
+                ClipOrientation.PORTRAIT,
+                listOf(ClipSource(1, "content://media/1", SourceKind.PHOTO, 1000, null, 1080, 1920, 0)),
+            )
+        )
+        // v9 的建表 SQL 一字不差取自 app/schemas/com.xenyaa.videoshot.data.cache.CacheDatabase/9.json
+        BundledSQLiteDriver().open(file.path).let { c ->
+            try {
+                c.execSQL("CREATE TABLE IF NOT EXISTS `thumb_state` (`shot_id` INTEGER NOT NULL, `video_id` TEXT NOT NULL, `sb_level` INTEGER, `frame_index` INTEGER, `state` TEXT NOT NULL, `attempts` INTEGER NOT NULL, `next_try_at` INTEGER NOT NULL, `lost_reason` TEXT, `hd_state` TEXT NOT NULL DEFAULT 'none', `hd_seen_at` INTEGER, `hd_bytes` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`shot_id`))")
+                c.execSQL("CREATE INDEX IF NOT EXISTS `index_thumb_state_video_id` ON `thumb_state` (`video_id`)")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `draft` (`video_id` TEXT NOT NULL, `step` INTEGER NOT NULL, `payload` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, `id` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `facet_recent` (`kind` INTEGER NOT NULL, `ref_id` INTEGER NOT NULL, `used_at` INTEGER NOT NULL, PRIMARY KEY(`kind`, `ref_id`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `edit_draft` (`orientation` TEXT NOT NULL, `payload` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, `id` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                c.execSQL("CREATE TABLE IF NOT EXISTS `edit_task` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `state` TEXT NOT NULL, `progress` INTEGER NOT NULL, `title` TEXT NOT NULL, `orientation` TEXT NOT NULL, `duration_ms` INTEGER NOT NULL, `payload` TEXT NOT NULL, `auto_upload` INTEGER NOT NULL, `fail_reason` TEXT, `skipped_sources` INTEGER NOT NULL, `gallery_uri` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `failed_step` TEXT, `upload_url` TEXT, `video_id` TEXT, `privacy` TEXT NOT NULL DEFAULT 'unlisted', `recording_date` TEXT)")
+                c.execSQL("INSERT INTO edit_task VALUES (9, 'uploading', 40, '上傳中', 'PORTRAIT', 3000, '${payload.replace("'", "''")}', 1, NULL, 2, NULL, 50, 60, NULL, 'https://upload/9', NULL, 'public', '2026-10-18')")
+                c.execSQL("PRAGMA user_version = 9")
+            } finally {
+                c.close()
+            }
+        }
+        val v9db = Room.databaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, CacheDatabase::class.java, file.path)
+            .setDriver(BundledSQLiteDriver())
+            .addMigrations(*CACHE_MIGRATIONS)
+            .build()
+        try {
+            val repo = RoomCacheRepo(v9db, Dispatchers.IO)
+            val old = repo.editTask(9).first()!!
+            assertEquals("", old.description)
+            assertEquals(emptyList<String>(), old.tags)
+            assertNull(old.captureHints)
+            // 其他欄位不變
+            assertEquals(EditTaskState.UPLOADING, old.state)
+            assertEquals(40, old.progress)
+            assertEquals("上傳中", old.title)
+            assertEquals(2, old.skippedSources)
+            assertEquals(50L, old.createdAt)
+            assertEquals(60L, old.updatedAt)
+            assertEquals("https://upload/9", old.uploadUrl)
+            assertEquals(UploadPrivacy.PUBLIC, old.privacy)
+            assertEquals("2026-10-18", old.recordingDate)
+            // 資料庫裡實際的值
+            v9db.useWriterConnection { c ->
+                c.usePrepared("SELECT description, tags, capture_hints FROM edit_task WHERE id = 9") { s ->
+                    s.step()
+                    assertEquals("", s.getText(0))
+                    assertEquals("[]", s.getText(1))
+                    assertTrue(s.isNull(2))
+                }
+            }
+        } finally {
+            v9db.close()
         }
     }
 }

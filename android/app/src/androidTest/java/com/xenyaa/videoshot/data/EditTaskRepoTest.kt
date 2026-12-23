@@ -2,6 +2,8 @@ package com.xenyaa.videoshot.data
 
 import androidx.room.useWriterConnection
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.xenyaa.videoshot.core.clipinfo.CaptureHints
+import com.xenyaa.videoshot.core.clipinfo.HintSpan
 import com.xenyaa.videoshot.core.timeline.ClipDraftCodec
 import com.xenyaa.videoshot.core.timeline.ClipOrientation
 import com.xenyaa.videoshot.core.timeline.ClipSource
@@ -66,6 +68,19 @@ class EditTaskRepoTest {
         assertEquals(0, task.skippedSources)
         assertNull(task.galleryUri)
         assertEquals(100L, task.createdAt)
+    }
+
+    @Test fun 建立任務存說明標籤與預填() = runTest {
+        val hints = CaptureHints(listOf("溫泉"), listOf(HintSpan(0, 3000, "礁溪", "2026-10-18")))
+        val id = repo.startEditTask(
+            draft, "標題", autoUpload = true, now = 100,
+            description = "好玩", tags = listOf("溫泉"), captureHints = hints,
+        )
+
+        val task = repo.editTask(id).first()!!
+        assertEquals("好玩", task.description)
+        assertEquals(listOf("溫泉"), task.tags)
+        assertEquals(hints, task.captureHints)
     }
 
     @Test fun 任務裡的草稿只留目前的時間軸() = runTest {

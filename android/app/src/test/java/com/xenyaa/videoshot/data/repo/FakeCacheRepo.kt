@@ -93,7 +93,7 @@ open class FakeCacheRepo : CacheRepo {
     override suspend fun currentClipDraft(): ClipDraft? = clipDraft
     override suspend fun clearClipDraft() { clipDraft = null }
 
-    override suspend fun startEditTask(draft: ClipDraft, title: String, autoUpload: Boolean, now: Long, privacy: UploadPrivacy, recordingDate: String?): Long {
+    override suspend fun startEditTask(draft: ClipDraft, title: String, autoUpload: Boolean, now: Long, privacy: UploadPrivacy, recordingDate: String?, description: String, tags: List<String>, captureHints: com.xenyaa.videoshot.core.clipinfo.CaptureHints?): Long {
         val id = nextTaskId++
         val task = EditTask(
             id = id,
@@ -108,6 +108,9 @@ open class FakeCacheRepo : CacheRepo {
             createdAt = now,
             privacy = privacy,
             recordingDate = recordingDate,
+            description = description,
+            tags = tags,
+            captureHints = captureHints,
         )
         tasks.update { it + task }
         clipDraft = null

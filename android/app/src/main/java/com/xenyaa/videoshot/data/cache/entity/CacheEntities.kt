@@ -138,4 +138,10 @@ data class EditTaskEntity(
     @ColumnInfo(name = "privacy", defaultValue = "unlisted") val privacy: String = "unlisted",
     /** 錄影日期 `YYYY-MM-DD`，導出時填的；舊任務為 null */
     @ColumnInfo(name = "recording_date") val recordingDate: String? = null,
+    /** 導出時填的說明原文；上傳前的轉換不寫回來 */
+    @ColumnInfo(name = "description", defaultValue = "''") val description: String = "",
+    /** 導出時選的標籤名稱，JSON 字串陣列 */
+    @ColumnInfo(name = "tags", defaultValue = "'[]'") val tags: String = "[]",
+    /** `CaptureHintsCodec` 編的 JSON：給取圖精靈預填的圖資；舊任務為 null */
+    @ColumnInfo(name = "capture_hints") val captureHints: String? = null,
 )

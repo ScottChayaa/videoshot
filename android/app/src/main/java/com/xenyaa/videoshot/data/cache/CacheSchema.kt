@@ -87,6 +87,15 @@ val CACHE_MIGRATION_8_9: Migration = object : Migration(8, 9) {
     }
 }
 
+/** v9→v10：`edit_task` 加導出時填的說明、選的標籤與取圖精靈的預填圖資。欄位定義照抄 `10.json`，原因同上。 */
+val CACHE_MIGRATION_9_10: Migration = object : Migration(9, 10) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `edit_task` ADD COLUMN `description` TEXT NOT NULL DEFAULT ''")
+        connection.execSQL("ALTER TABLE `edit_task` ADD COLUMN `tags` TEXT NOT NULL DEFAULT '[]'")
+        connection.execSQL("ALTER TABLE `edit_task` ADD COLUMN `capture_hints` TEXT")
+    }
+}
+
 /** cache.db 的遷移清單。它不進備份，沒有備份相容性的問題（規格第四節）。 */
 val CACHE_MIGRATIONS: Array<Migration> =
-    arrayOf(CACHE_MIGRATION_1_2, CACHE_MIGRATION_2_3, CACHE_MIGRATION_3_4, CACHE_MIGRATION_4_5, CACHE_MIGRATION_5_6, CACHE_MIGRATION_6_7, CACHE_MIGRATION_7_8, CACHE_MIGRATION_8_9)
+    arrayOf(CACHE_MIGRATION_1_2, CACHE_MIGRATION_2_3, CACHE_MIGRATION_3_4, CACHE_MIGRATION_4_5, CACHE_MIGRATION_5_6, CACHE_MIGRATION_6_7, CACHE_MIGRATION_7_8, CACHE_MIGRATION_8_9, CACHE_MIGRATION_9_10)

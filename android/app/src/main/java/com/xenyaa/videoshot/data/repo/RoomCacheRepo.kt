@@ -2,6 +2,8 @@ package com.xenyaa.videoshot.data.repo
 
 import androidx.room.Transactor
 import androidx.room.useWriterConnection
+import com.xenyaa.videoshot.core.clipinfo.CaptureHints
+import com.xenyaa.videoshot.core.clipinfo.CaptureHintsCodec
 import com.xenyaa.videoshot.core.hd.HdCacheRow
 import com.xenyaa.videoshot.core.timeline.ClipDraft
 import com.xenyaa.videoshot.core.timeline.ClipDraftCodec
@@ -23,6 +25,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class RoomCacheRepo(
     private val db: CacheDatabase,
@@ -121,6 +125,9 @@ class RoomCacheRepo(
         now: Long,
         privacy: UploadPrivacy,
         recordingDate: String?,
+        description: String,
+        tags: List<String>,
+        captureHints: CaptureHints?,
     ): Long = withContext(io) {
         val task = draft.copy(history = EditHistory(draft.timeline)).let {
             EditTaskEntity(
@@ -139,6 +146,9 @@ class RoomCacheRepo(
                 updatedAt = now,
                 privacy = privacy.apiValue,
                 recordingDate = recordingDate,
+                description = description,
+                tags = Json.encodeToString(tags),
+                captureHints = captureHints?.let(CaptureHintsCodec::encode),
             )
         }
         db.useWriterConnection { transactor ->
@@ -285,5 +295,16 @@ private fun EditTaskEntity.toTask(): EditTask? {
         updatedAt = updatedAt,
         privacy = UploadPrivacy.fromDb(privacy),
         recordingDate = recordingDate,
+        description = description,
+        tags = decodeTags(tags),
+        captureHints = CaptureHintsCodec.decode(captureHints),
     )
+}
+
+/** `edit_task.tags` 的 JSON 字串陣列；解不出來當成沒有標籤。 */
+private fun decodeTags(text: String): List<String> = try {
+    Json.decodeFromString<List<String>>(text)
+} catch (e: IllegalArgumentException) {
+    // SerializationException 是它的子類別
+    emptyList()
 }
