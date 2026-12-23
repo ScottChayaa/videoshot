@@ -147,19 +147,13 @@ private fun TwoLineTags(tags: List<String>, modifier: Modifier = Modifier) {
         var spots = pack(0)
         var more: Placeable? = null
         if (spots.size < chips.size) {
-            // 「＋N」的寬度跟 N 的位數有關：留了位置後列得更少、N 變大，就用新的 N 再量一次，直到 N 不再變
-            var hidden = chips.size - spots.size
-            while (true) {
-                val indicator = subcompose("more$hidden") {
-                    Text("＋$hidden", style = moreStyle, color = moreColor, maxLines = 1, overflow = TextOverflow.Clip)
-                }.single().measure(loose)
-                spots = pack(indicator.width + gapPx)
-                if (chips.size - spots.size == hidden) {
-                    more = indicator
-                    break
-                }
-                hidden = chips.size - spots.size
-            }
+            // 第二行尾端留的寬度用最大可能的 N（全部都沒列出）量一次，排完再畫實際的「＋N」；
+            // 不依 N 反覆重量——數字不等寬的字型可能來回跳、停不下來
+            @Composable
+            fun MoreText(count: Int) = Text("＋$count", style = moreStyle, color = moreColor, maxLines = 1, overflow = TextOverflow.Clip)
+            val reserve = subcompose("reserve") { MoreText(chips.size) }.single().measure(loose).width
+            spots = pack(reserve + gapPx)
+            more = subcompose("more") { MoreText(chips.size - spots.size) }.single().measure(loose)
         }
 
         val lineHeights = IntArray(2)
