@@ -426,6 +426,8 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
     var clipPermissionAsked by rememberSaveable { mutableStateOf(false) }
     // 通知權限（輸出進度與結果）只在第一次按【開始】問一次；跟 clipPermissionAsked 一樣放 rememberSaveable，不另外落地
     var notificationAsked by rememberSaveable { mutableStateOf(false) }
+    // 照片位置權限（導出抽屜的拍攝地點建議）的系統視窗問過了沒：同 clipPermissionAsked，放最上層，離開編輯畫面不歸零
+    var locationAsked by rememberSaveable { mutableStateOf(false) }
 
     // 精靈的 VM 建在這裡（不是 CaptureTab 裡）—— finished 是沒有 replay 的 SharedFlow，
     // 只有切到取圖分頁才組合的地方收集會漏掉事件；同一個 key 仍確保實例不重複
@@ -906,8 +908,6 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
             // 照片位置權限：回到前景時重查（使用者可能剛從系統設定回來）；變了就重讀建議
             var locationNeeded by remember { mutableStateOf(mediaLocationPermissionNeeded(context)) }
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { locationNeeded = mediaLocationPermissionNeeded(context) }
-            // 系統的權限視窗問過了沒：判斷「被永久拒絕」要用（沒問過時 shouldShowRationale 也是 false）
-            var locationAsked by rememberSaveable { mutableStateOf(false) }
             val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 locationAsked = true
                 locationNeeded = mediaLocationPermissionNeeded(context)
