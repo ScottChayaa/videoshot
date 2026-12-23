@@ -20,8 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +47,8 @@ internal fun exportTagOptions(suggested: List<TagSuggestion>, library: List<Stri
 /**
  * 導出抽屜的標籤區（規格第十九節「導出」的「標籤」）：欄位標籤「標籤」、
  * 一個可點的欄位（跟錄影日期、公開狀態同一種框；列出已選的迷你標籤，沒選時寫提示字）、下面一行小字、
- * 沒有照片位置權限時再接【允許】那一行（34dp 高的小按鈕，比原本 44dp 的文字按鈕矮）。
+ * 沒有照片位置權限時再接【允許】那一行（34dp 高的小按鈕，比原本 44dp 的文字按鈕矮）；
+ * 有權限時改接 [locationNote]（按過【允許】後的讀取結果，讀屏會唸），null 就什麼都不接。
  * 點欄位呼叫 [onClick]，由呼叫端開標籤選擇器。
  */
 @Composable
@@ -55,6 +58,7 @@ internal fun ExportTags(
     locationPermissionNeeded: Boolean,
     onRequestLocation: () -> Unit,
     modifier: Modifier = Modifier,
+    locationNote: String? = null,
 ) {
     val shape = RoundedCornerShape(AppTheme.radii.sm)
     Column(modifier.fillMaxWidth()) {
@@ -100,6 +104,13 @@ internal fun ExportTags(
                 )
                 VsButton("允許", onRequestLocation, variant = ButtonVariant.Secondary, compact = true)
             }
+        } else if (locationNote != null) {
+            Text(
+                locationNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = AppTheme.colors.textDim,
+                modifier = Modifier.padding(top = AppTheme.spacing.s1).semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 }

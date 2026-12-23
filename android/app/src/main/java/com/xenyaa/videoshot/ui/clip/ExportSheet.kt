@@ -34,6 +34,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.xenyaa.videoshot.core.clipinfo.SuggestionKind
 import com.xenyaa.videoshot.core.details.Common
 import com.xenyaa.videoshot.core.timeline.ClipOrientation
 import com.xenyaa.videoshot.data.repo.model.UploadPrivacy
@@ -71,7 +72,8 @@ data class ExportForm(
  * - 「上傳即表示同意 YouTube 服務條款」（點了開條款）、【開始】
  *
  * 【開始】在超過上限或標題（修剪空白後）是空的時候停用，回報 [ExportForm]。
- * [locationPermissionNeeded] 時標籤區多一行要照片位置權限，按【允許】呼叫 [onRequestLocation]；權限拿到後由呼叫端重讀建議。
+ * [locationPermissionNeeded] 時標籤區多一行要照片位置權限，按【允許】呼叫 [onRequestLocation]；權限拿到後由呼叫端重讀建議，
+ * 這一行原地換成讀取中／找到幾個地點建議／沒有拍攝位置（只在這次開著抽屜時按過【允許】才有）。
  * 抽屜由呼叫端關（[onStart] 之後把開關狀態設回 false），這裡不自己關——建立任務可能失敗，失敗時抽屜要留著。
  * [snackbarHostState]：失敗訊息要顯示在抽屜裡面（編輯畫面底下的 snackbar 會被抽屜蓋住）。
  */
@@ -97,6 +99,17 @@ fun ExportSheet(
     var recordingDate by rememberSaveable { mutableStateOf(defaultRecordingDate) }
     var privacy by rememberSaveable { mutableStateOf(UploadPrivacy.UNLISTED) }
     var privacyMenuOpen by remember { mutableStateOf(false) }
+    var allowPressed by remember { mutableStateOf(false) }
+    // 權限剛到的那一幀，手上還是沒讀位置的那份建議（呼叫端下一刻才清掉重讀）：記下來，新的讀回來前都算讀取中
+    val withoutLocation = remember(locationPermissionNeeded) { suggestions }
+    val locationNote = when {
+        !allowPressed || locationPermissionNeeded -> null
+        suggestions == null || suggestions === withoutLocation -> "正在讀取照片位置…"
+        else -> when (val n = suggestions.tags.count { it.kind == SuggestionKind.PLACE }) {
+            0 -> "這些素材沒有拍攝位置"
+            else -> "找到 $n 個地點建議，點上方欄位勾選"
+        }
+    }
     val (summary, overLimit) = exportSummary(orientation, durationMs)
     val trimmed = title.trim()
 
@@ -132,8 +145,12 @@ fun ExportSheet(
                     tags = tags,
                     onClick = { tagPickerOpen = true },
                     locationPermissionNeeded = locationPermissionNeeded,
-                    onRequestLocation = onRequestLocation,
+                    onRequestLocation = {
+                        allowPressed = true
+                        onRequestLocation()
+                    },
                     modifier = Modifier.padding(top = AppTheme.spacing.s3),
+                    locationNote = locationNote,
                 )
                 recordingDate?.let { date ->
                     VsDateField(

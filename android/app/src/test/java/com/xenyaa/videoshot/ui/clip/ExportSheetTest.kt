@@ -419,4 +419,118 @@ class ExportSheetTest {
 
         compose.onNodeWithText("請允許讀取照片權限，將會自動補上建議地點").assertDoesNotExist()
     }
+
+    /**
+     * 開著抽屜、還沒有位置權限、手上是 [before]；按【允許】後權限拿到，照呼叫端的順序：
+     * 先清成 null 重讀，讀回來是 [after]（null＝還在讀）
+     */
+    private fun grantLocation(before: ExportSuggestions?, after: ExportSuggestions?) {
+        var needed by mutableStateOf(true)
+        var suggestions by mutableStateOf(before)
+        compose.setContent {
+            VideoshotTheme {
+                ExportSheet(
+                    ClipOrientation.PORTRAIT, 48_000, "videoshot 2026/10/18", onStart = {}, onDismiss = {},
+                    suggestions = suggestions,
+                    libraryTags = emptyList(),
+                    locationPermissionNeeded = needed,
+                    onRequestLocation = {},
+                )
+            }
+        }
+        compose.onNodeWithText("允許").performClick()
+        needed = false
+        compose.waitForIdle()
+        suggestions = null
+        compose.waitForIdle()
+        suggestions = after
+        compose.waitForIdle()
+    }
+
+    private val noPlace = ExportSuggestions(listOf(TagSuggestion("夏天", SuggestionKind.TAG)), emptyMap())
+
+    @Test
+    fun 按允許後重讀中顯示讀取中() {
+        grantLocation(before = noPlace, after = null)
+
+        compose.onNodeWithText("正在讀取照片位置…").assertIsDisplayed()
+        compose.onNodeWithText("請允許讀取照片權限，將會自動補上建議地點").assertDoesNotExist()
+    }
+
+    @Test
+    fun 按允許後權限剛到_建議還是沒讀位置的那份也算讀取中() {
+        var needed by mutableStateOf(true)
+        compose.setContent {
+            VideoshotTheme {
+                ExportSheet(
+                    ClipOrientation.PORTRAIT, 48_000, "videoshot 2026/10/18", onStart = {}, onDismiss = {},
+                    suggestions = noPlace,
+                    libraryTags = emptyList(),
+                    locationPermissionNeeded = needed,
+                    onRequestLocation = {},
+                )
+            }
+        }
+        compose.onNodeWithText("允許").performClick()
+        needed = false
+
+        compose.onNodeWithText("正在讀取照片位置…").assertIsDisplayed()
+    }
+
+    @Test
+    fun 建議還在讀時就按允許_舊的建議在權限到之前讀完_也算讀取中() {
+        var needed by mutableStateOf(true)
+        var suggestions by mutableStateOf<ExportSuggestions?>(null)
+        compose.setContent {
+            VideoshotTheme {
+                ExportSheet(
+                    ClipOrientation.PORTRAIT, 48_000, "videoshot 2026/10/18", onStart = {}, onDismiss = {},
+                    suggestions = suggestions,
+                    libraryTags = emptyList(),
+                    locationPermissionNeeded = needed,
+                    onRequestLocation = {},
+                )
+            }
+        }
+        compose.onNodeWithText("允許").performClick()
+        suggestions = noPlace
+        compose.waitForIdle()
+        needed = false
+
+        compose.onNodeWithText("正在讀取照片位置…").assertIsDisplayed()
+    }
+
+    @Test
+    fun 按允許後讀到地點_顯示地點建議數() {
+        val withPlaces = ExportSuggestions(
+            listOf(
+                TagSuggestion("神岡區", SuggestionKind.PLACE),
+                TagSuggestion("礁溪", SuggestionKind.PLACE),
+                TagSuggestion("夏天", SuggestionKind.TAG),
+            ),
+            emptyMap(),
+        )
+        grantLocation(before = noPlace, after = withPlaces)
+
+        compose.onNodeWithText("找到 2 個地點建議，點上方欄位勾選").assertIsDisplayed()
+        compose.onNodeWithText("正在讀取照片位置…").assertDoesNotExist()
+        // 不自動勾選：欄位還是提示字
+        tagField().assertExists()
+        compose.onNodeWithText("選擇或新增標籤").assertExists()
+    }
+
+    @Test
+    fun 按允許後沒有地點_顯示沒有拍攝位置() {
+        grantLocation(before = noPlace, after = ExportSuggestions(listOf(TagSuggestion("夏天", SuggestionKind.TAG)), emptyMap()))
+
+        compose.onNodeWithText("這些素材沒有拍攝位置").assertIsDisplayed()
+    }
+
+    @Test
+    fun 一開始就有權限_不顯示讀取結果() {
+        show(suggestions = null)
+
+        compose.onNodeWithText("正在讀取照片位置…").assertDoesNotExist()
+        compose.onNodeWithText("這些素材沒有拍攝位置").assertDoesNotExist()
+    }
 }
