@@ -53,7 +53,7 @@ fun hashtagOf(tag: String): String? {
 fun youtubeDescription(body: String, tags: List<String>): String {
     val cleaned = cleanText(body)
     val written = HASHTAG_REGEX.findAll(cleaned).map { it.value.lowercase() }.toSet()
-    val hashtags = tags.mapNotNull(::hashtagOf).distinct().filterNot { it.lowercase() in written }.joinToString(" ")
+    val hashtags = tags.mapNotNull(::hashtagOf).distinctBy { it.lowercase() }.filterNot { it.lowercase() in written }.joinToString(" ")
     val reserved = if (hashtags.isEmpty()) 0 else hashtags.utf8Size() + 2 // 2 = 空一行的兩個換行
     val head = cleaned.takeUtf8Bytes(DESCRIPTION_MAX_BYTES - reserved).trimEnd()
     return listOf(head, hashtags).filter { it.isNotEmpty() }.joinToString("\n\n")

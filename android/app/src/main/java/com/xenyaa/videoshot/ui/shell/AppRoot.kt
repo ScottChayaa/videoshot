@@ -970,7 +970,8 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                 permissionAsked = clipPermissionAsked,
                 onPermissionAsked = { clipPermissionAsked = true },
                 onBack = { nav.pop()?.let { nav = it } },
-                onExport = { exportSheetOpen = true },
+                // 先清掉上次的建議，重開抽屜的第一幀才不會閃上次的內容
+                onExport = { exportSuggestions = null; exportSheetOpen = true },
                 onNotice = { message -> scope.launch { snackbarHostState.showSnackbar(message) } },
             )
             val exportDraft = editorState.draft
@@ -1049,7 +1050,8 @@ fun AppRoot(container: AppRootDeps, openClipSignal: Int = 0, sharedVideo: Shared
                     nav = popped.select(Tab.CAPTURE)
                     scope.launch {
                         // 導出時存的預填圖資（第三步預填地點、時間與標籤）；要在刪任務之前讀
-                        val hints = container.clipDeps.cacheRepo.editTask(taskId).first()?.captureHints
+                        // 讀不到任務就當沒有預填，照樣進精靈（不讓讀取失敗在這裡閃退）
+                        val hints = runCatching { container.clipDeps.cacheRepo.editTask(taskId).first()?.captureHints }.getOrNull()
                         if (wizardVm.openFromClip(videoId, hints)) deleteExportTask(container.clipDeps, taskId)
                     }
                 },

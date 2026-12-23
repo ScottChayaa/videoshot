@@ -43,6 +43,8 @@ class UploadRulesTest {
         assertEquals("去 #礁溪 玩\n\n#溫泉", youtubeDescription("去 #礁溪 玩", listOf("礁溪", "溫泉")))
     @Test fun 說明已有的hashtag不分大小寫() =
         assertEquals("去 #Taipei 玩\n\n#溫泉", youtubeDescription("去 #Taipei 玩", listOf("taipei", "溫泉")))
+    @Test fun 標籤之間的hashtag不分大小寫只附一次() =
+        assertEquals("x\n\n#Taipei #溫泉", youtubeDescription("x", listOf("Taipei", "taipei", "溫泉")))
     @Test fun hashtag去掉空白與標點() {
         assertEquals("#Taipei101", hashtagOf("Taipei 101"))
         assertEquals("#跨年", hashtagOf("跨年!"))

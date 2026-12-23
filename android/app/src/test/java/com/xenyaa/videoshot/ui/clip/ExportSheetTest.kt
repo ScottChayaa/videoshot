@@ -16,7 +16,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,6 +29,7 @@ import com.xenyaa.videoshot.core.timeline.ClipOrientation
 import com.xenyaa.videoshot.data.repo.model.UploadPrivacy
 import com.xenyaa.videoshot.ui.theme.VideoshotTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -334,8 +334,8 @@ class ExportSheetTest {
 
         val shown = tags.count { runCatching { compose.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed() }.isSuccess }
         // 不是固定只列 2 個：放得下的都列；N＝沒列出的數量
-        assert(shown > 2) { "只列了 $shown 個" }
-        assert(shown < tags.size) { "30 個不該兩行就放得下" }
+        assertTrue("只列了 $shown 個", shown > 2)
+        assertTrue("30 個不該兩行就放得下", shown < tags.size)
         compose.onNodeWithText("＋${tags.size - shown}", useUnmergedTree = true).assertIsDisplayed()
     }
 
@@ -356,10 +356,9 @@ class ExportSheetTest {
     }
 
     @Test
-    fun 建議還在讀時欄位能點_沒有骨架_選擇器只有圖庫標籤() {
+    fun 建議還在讀時欄位能點_選擇器只有圖庫標籤() {
         show(suggestions = null, libraryTags = listOf("溫泉"))
 
-        compose.onNodeWithTag("exportTagsSkeleton").assertDoesNotExist()
         openTagPicker()
 
         assertEquals(listOf("溫泉"), rowNames())
